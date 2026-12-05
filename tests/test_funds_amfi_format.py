@@ -50,3 +50,19 @@ def test_closed_scheme_with_old_nav_date_not_returned(new_text, monkeypatch):
     # The ICICI Prudential Short Term Fund rows are closed schemes last priced in 2019/2020.
     monkeypatch.setattr(funds, "_fetch_navall", lambda: new_text)
     assert funds.search("ICICI Prudential Short Term Fund") == []
+
+
+def test_income_distribution_wording_is_idcw():
+    assert funds._option("Groww Nifty 50 Index Fund - Direct Plan - Income Distribution cum capital withdrawal") == "idcw"
+    assert funds._option("X Fund - Direct Plan - Growth") == "growth"
+
+
+def test_query_words_match_word_starts_not_inside_words(monkeypatch):
+    text = (
+        "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date\n\n"
+        "Open Ended Schemes(Index Funds)\n\nA Mutual Fund\n\n"
+        "1;I1;-;Groww Nifty 50 Index Fund;Direct Plan;Income Distribution cum capital withdrawal;10.0;04-Dec-2026\n"
+        "2;I2;-;UTI Nifty 50 Index Fund;Direct Plan;Growth;181.0;04-Dec-2026\n"
+    )
+    monkeypatch.setattr(funds, "_fetch_navall", lambda: text)
+    assert [h["code"] for h in funds.search("uti nifty 50 index direct")] == ["2"]

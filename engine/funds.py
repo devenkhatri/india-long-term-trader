@@ -1,5 +1,6 @@
 """Mutual fund and ETF checks. Data: AMFI NAVAll.txt, mfapi.in, yfinance (ETF volume). No NSE endpoints."""
 import math
+import re
 from datetime import date
 
 import httpx
@@ -32,7 +33,8 @@ def _plan(name: str) -> str:
 
 def _option(name: str) -> str:
     n = name.lower()
-    return "idcw" if ("idcw" in n or "dividend" in n or "payout" in n or "reinvest" in n) else "growth"
+    idcw_words = ("idcw", "dividend", "payout", "reinvest", "income distribution", "capital withdrawal")
+    return "idcw" if any(w in n for w in idcw_words) else "growth"
 
 
 def _parse_navall(text: str) -> list[dict]:
@@ -94,7 +96,9 @@ def search(query: str) -> list[dict]:
     if dates:
         cutoff = (pd.Timestamp(max(dates)) - pd.Timedelta(days=rules.get("funds.nav_stale_days"))).date().isoformat()
         rows = [r for r in rows if r["date"] and r["date"] >= cutoff]
-    hits = [r for r in rows if all(w in r["name"].lower() for w in words)]
+    # A query word matches at the start of a word in the name, so "uti" does not match "distribution".
+    patterns = [re.compile(r"\b" + re.escape(w)) for w in words]
+    hits = [r for r in rows if all(p.search(r["name"].lower()) for p in patterns)]
     return sorted(hits, key=lambda r: (r["plan"] != "direct", r["option"] != "growth", r["name"]))
 
 
