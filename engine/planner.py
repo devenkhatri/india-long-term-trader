@@ -1,10 +1,12 @@
 """Budget planner: split an amount into a core fund/ETF line and a few direct stocks."""
 import json
 import math
+import time
+from datetime import date
 from statistics import median
 from typing import Callable
 
-from engine import cli, fundamentals, profile, rules
+from engine import cli, fundamentals, profile, rules, store, universe
 
 EXCLUDED_VERDICTS = {"Avoid", "Wait", "Better alternatives exist"}
 BAND_ORDER = {"Cheap": 0, "Fair": 1, "Expensive": 2, "Very expensive": 3}
@@ -185,6 +187,177 @@ def candidates(universe: str, band: str, exclusions: list[str], *, constituents:
     return {"candidates": [r[0] for r in rows[:top]], "warnings": warnings}
 
 
+SME_SUFFIXES = ("-SM", "-ST")
+STAGE1_TOP = 10
+MAX_EXPORT_HINTS = 4
+_YF_FIELDS = ("returnOnEquity", "debtToEquity", "trailingPE", "marketCap", "sector", "currentPrice",
+              "regularMarketPrice")
+YF_MIN_INTERVAL = 0.5  # seconds between requests: at most about 2 per second
+
+
+def yf_metrics_lookup(min_interval: float = YF_MIN_INTERVAL):
+    """Returns a lookup(symbol) -> yfinance info subset, cached per day in data/cache/yf_info_<date>.json.
+
+    The returned function has a `flush()` that writes the cache; screen_stage1 calls it when done.
+    """
+    path = store.data_dir() / "cache" / f"yf_info_{date.today().isoformat()}.json"
+    cache: dict = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    state = {"last": 0.0, "dirty": False}
+
+    def flush() -> None:
+        if state["dirty"]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(cache), encoding="utf-8")
+            state["dirty"] = False
+
+    def lookup(symbol: str) -> dict:
+        if symbol in cache:
+            return cache[symbol]
+        import yfinance as yf
+        wait = min_interval - (time.monotonic() - state["last"])
+        if wait > 0:
+            time.sleep(wait)
+        state["last"] = time.monotonic()
+        info = yf.Ticker(f"{symbol}.NS").info or {}
+        cache[symbol] = {k: info.get(k) for k in _YF_FIELDS}
+        state["dirty"] = True
+        if len(cache) % 20 == 0:
+            flush()
+        return cache[symbol]
+
+    lookup.flush = flush
+    return lookup
+
+
+def _num(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v else None
+
+
+def _excluded(excl: list[str], *texts: str) -> bool:
+    hay = " ".join(t or "" for t in texts).lower()
+    return any(e and e in hay for e in excl)
+
+
+def screen_stage1(universe_name: str, band: str, exclusions: list[str], *, members: list[dict] | None = None,
+                  metrics_lookup: Callable[[str], dict] | None = None, top: int = STAGE1_TOP) -> dict:
+    """Quick screen of a universe on public yfinance metrics: ROE, debt/equity, PE.
+
+    Keeps ROE >= quality.roce_min (percent), debt/equity < quality.debt_equity_max (financials skip this),
+    and PE > 0. Drops exclusions and SME-platform symbols. Ranks by ROE desc, then PE asc.
+    Results carry stage 1 and confidence "low": ROE is a one-year number, not 10-year ROCE.
+    `universe_name` is nifty100, midcap150 or both; `members` overrides the universe file (tests).
+    """
+    if members is None:
+        names = ["nifty100", "midcap150"] if universe_name == "both" else [universe_name]
+        seen, members = set(), []
+        for n in names:
+            for r in universe.load(n):
+                if r["symbol"] not in seen:
+                    seen.add(r["symbol"])
+                    members.append(r)
+    lookup = metrics_lookup or yf_metrics_lookup()
+    roe_min = rules.get("quality.roce_min")
+    de_max = rules.get("quality.debt_equity_max")
+    excl = [e.lower().strip() for e in exclusions]
+    warnings: list[str] = []
+    failed: list[str] = []
+    rows = []
+    for r in members:
+        sym = r["symbol"]
+        if sym.endswith(SME_SUFFIXES):
+            continue
+        try:
+            info = lookup(sym) or {}
+        except Exception as e:
+            failed.append(f"{sym} ({e})")
+            continue
+        sector = info.get("sector") or r.get("sector") or ""
+        if _excluded(excl, sym, r.get("name"), sector, r.get("sector")):
+            continue
+        roe, pe = _num(info.get("returnOnEquity")), _num(info.get("trailingPE"))
+        if roe is None or pe is None:
+            failed.append(f"{sym} (no ROE/PE data)")
+            continue
+        roe_pct = roe * 100
+        if roe_pct < roe_min or pe <= 0:
+            continue
+        de_pct = _num(info.get("debtToEquity"))
+        financial = "financial" in sector.lower()
+        if not financial:
+            if de_pct is None:
+                failed.append(f"{sym} (no debt/equity data)")
+                continue
+            if de_pct / 100 >= de_max:
+                continue
+        price = _num(info.get("currentPrice")) or _num(info.get("regularMarketPrice"))
+        rows.append(({"symbol": sym, "name": r.get("name", sym), "kind": "stock", "price": price,
+                      "verdict": "Unchecked", "universe": universe_name, "stage": 1, "confidence": "low",
+                      "roe_pct": round(roe_pct, 2), "pe": round(pe, 2),
+                      "debt_equity": None if financial or de_pct is None else round(de_pct / 100, 2),
+                      "sector": sector, "market_cap": _num(info.get("marketCap"))},
+                     (-roe_pct, pe)))
+    if failed:
+        shown = "; ".join(failed[:5]) + (f"; and {len(failed) - 5} more" if len(failed) > 5 else "")
+        warnings.append(f"{len(failed)} symbols skipped for missing yfinance data: {shown}")
+    flush = getattr(lookup, "flush", None)
+    if flush:
+        flush()
+    rows.sort(key=lambda x: x[1])
+    return {"candidates": [x[0] for x in rows[:top]], "warnings": warnings}
+
+
+def plan_candidates(universe_name: str, band: str, exclusions: list[str], *, members: list[dict] | None = None,
+                    metrics_lookup: Callable[[str], dict] | None = None,
+                    fetch_fundamentals: Callable[[str], dict] | None = None) -> dict:
+    """Stage 1 (yfinance screen) then stage 2 (Screener exports through candidates()) on the finalists.
+
+    Finalists with a Screener export get the full quality and valuation check (stage 2). The rest stay in
+    the list with needs_export true and confidence low; exports_to_raise_confidence names up to four of
+    them to export from Screener.
+    """
+    if fetch_fundamentals is None:
+        from engine import screener_import
+        fetch_fundamentals = screener_import.load
+    s1 = screen_stage1(universe_name, band, exclusions, members=members, metrics_lookup=metrics_lookup)
+    warnings = list(s1["warnings"])
+    finalists = s1["candidates"]
+    loaded: dict[str, dict] = {}
+    missing: list[dict] = []
+    for c in finalists:
+        try:
+            loaded[c["symbol"]] = fetch_fundamentals(c["symbol"])
+        except FileNotFoundError:
+            missing.append(c)
+        except Exception as e:
+            missing.append(c)
+            warnings.append(f"{c['symbol']}: Screener export unreadable ({e})")
+    stage2: list[dict] = []
+    if loaded:
+        res = candidates(universe_name, band, exclusions, constituents=list(loaded),
+                         fetch_fundamentals=loaded.__getitem__, top=len(loaded))
+        warnings.extend(res["warnings"])
+        s1_by_sym = {c["symbol"]: c for c in finalists}
+        for c in res["candidates"]:
+            c["stage"] = 2
+            c["confidence"] = c.get("quality_confidence") or "medium"
+            c["needs_export"] = False
+            for k in ("price", "roe_pct", "pe", "debt_equity", "sector", "market_cap"):
+                if c.get(k) is None:
+                    c[k] = s1_by_sym[c["symbol"]].get(k)
+            stage2.append(c)
+        kept = {c["symbol"] for c in stage2}
+        for sym in loaded:
+            if sym not in kept:
+                warnings.append(f"{sym}: dropped after the Screener check (failed quality or the band's "
+                                "valuation limit)")
+    for c in missing:
+        c["needs_export"] = True
+        c["confidence"] = "low"
+    return {"candidates": stage2 + missing, "warnings": warnings,
+            "exports_to_raise_confidence": [c["symbol"] for c in missing][:MAX_EXPORT_HINTS],
+            "universe_stale": universe.stale() if members is None else False}
+
+
 def _opt(argv: list[str], flag: str):
     if flag in argv:
         i = argv.index(flag)
@@ -228,3 +401,35 @@ def _plan(argv: list[str]) -> None:
         return
     warns = result.pop("warnings")
     cli.emit({**result, "disclaimer": DISCLAIMER}, warnings=warns)
+
+
+@cli.command("plan-candidates")
+def _plan_candidates(argv: list[str]) -> None:
+    argv = list(argv)
+    uni = _opt(argv, "--universe") or "nifty100"
+    band = _opt(argv, "--band")
+    excl = _opt(argv, "--exclude")
+    if argv or uni not in ("nifty100", "midcap150", "both"):
+        cli.fail("usage: plan-candidates --universe nifty100|midcap150|both [--band B] [--exclude X,Y]")
+    try:
+        prof = profile.load()
+        if band is None:
+            band = (prof or {}).get("band")
+            if band is None:
+                cli.fail("no saved profile: run investor-profile or pass --band")
+        exclusions = [e for e in (excl.split(",") if excl is not None else (prof or {}).get("exclusions") or [])
+                      if e.strip()]
+        result = plan_candidates(uni, band, exclusions)
+    except (OSError, ValueError, KeyError) as e:
+        cli.fail(f"could not screen: {e}")
+        return
+    warns = result.pop("warnings")
+    if result["universe_stale"]:
+        warns.append(f"universe file is {universe.age_days()} days old (limit "
+                     f"{rules.get('universe.stale_days')}): offer to refresh knowledge/universe.md")
+    cli.emit({**result, "universe": uni, "band": band, "universe_as_of": universe.as_of().isoformat(),
+              "disclaimer": DISCLAIMER},
+             sources=[{"name": "yfinance (public Ticker.info)", "url": "https://finance.yahoo.com",
+                       "as_of": date.today().isoformat()},
+                      {"name": "knowledge/universe.md", "url": "", "as_of": universe.as_of().isoformat()}],
+             warnings=warns)

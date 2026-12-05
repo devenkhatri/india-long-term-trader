@@ -190,4 +190,6 @@ news:
     - '\bresults? for (the )?(quarter|year|half)\b'
 alerts:
   time: "16:15"
+universe:
+  stale_days: 200
 ```

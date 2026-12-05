@@ -1,0 +1,267 @@
+# Stock universe: Nifty 100 and Nifty Midcap 150
+
+The budget planner screens these two lists. NSE and niftyindices refuse automated downloads and the owner's Screener account cannot export screens, so the lists are copied from public pages and checked against the Zerodha Kite instrument list (every symbol below resolves there).
+
+Refresh after the March and September index rebalances: ask Claude to "refresh the universe", or replace the yaml block below and update `as_of`. The engine warns when the file is older than `universe.stale_days` (200) days.
+
+## Provenance and gaps
+- Nifty 100 = Nifty 50 + Nifty Next 50, from Wikipedia "NIFTY 50" (list dated 8 Dec 2025) and "NIFTY Next 50" (list dated 1 Apr 2026). The two pages have different dates, so a few recent index changes may be missing. 100 symbols, all resolved on Kite.
+- Nifty Midcap 150 from investsights.in (snapshot 4 Dec 2026, cross-checked on its tail against indexscreener.in). The page lists 150; 149 are kept. ICICIPRULI (ICICI Prudential Life) does not resolve on the Kite list and was dropped, so the gap is 1. BSE appears in both the Nifty 50 page and the midcap page; the loader de-duplicates it for `both`.
+- Sector labels are as given by those pages and are not uniform across the two sources.
+
+```yaml
+universe:
+  as_of: 2026-12-05
+  source: "Wikipedia NIFTY 50 / NIFTY Next 50 (Nifty 100); investsights.in Nifty Midcap 150 list of 4 Dec 2026; symbols validated against Zerodha Kite instruments"
+  nifty100:
+    - {"symbol": "ADANIENT", "name": "Adani Enterprises", "sector": "Metals & Mining"}
+    - {"symbol": "ADANIPORTS", "name": "Adani Ports & SEZ", "sector": "Services"}
+    - {"symbol": "APOLLOHOSP", "name": "Apollo Hospitals", "sector": "Healthcare"}
+    - {"symbol": "ASIANPAINT", "name": "Asian Paints", "sector": "Consumer Durables"}
+    - {"symbol": "AXISBANK", "name": "Axis Bank", "sector": "Financial Services"}
+    - {"symbol": "BAJAJ-AUTO", "name": "Bajaj Auto", "sector": "Automobile and Auto Components"}
+    - {"symbol": "BAJFINANCE", "name": "Bajaj Finance", "sector": "Financial Services"}
+    - {"symbol": "BAJAJFINSV", "name": "Bajaj Finserv", "sector": "Financial Services"}
+    - {"symbol": "BEL", "name": "Bharat Electronics", "sector": "Capital Goods"}
+    - {"symbol": "BHARTIARTL", "name": "Bharti Airtel", "sector": "Telecommunication"}
+    - {"symbol": "BSE", "name": "BSE", "sector": "Financial Services"}
+    - {"symbol": "CIPLA", "name": "Cipla", "sector": "Healthcare"}
+    - {"symbol": "COALINDIA", "name": "Coal India", "sector": "Oil, Gas & Consumable Fuels"}
+    - {"symbol": "DRREDDY", "name": "Dr. Reddy's Laboratories", "sector": "Healthcare"}
+    - {"symbol": "EICHERMOT", "name": "Eicher Motors", "sector": "Automobile and Auto Components"}
+    - {"symbol": "ETERNAL", "name": "Eternal", "sector": "Consumer Services"}
+    - {"symbol": "GRASIM", "name": "Grasim Industries", "sector": "Construction Materials"}
+    - {"symbol": "HCLTECH", "name": "HCLTech", "sector": "Information Technology"}
+    - {"symbol": "HDFCBANK", "name": "HDFC Bank", "sector": "Financial Services"}
+    - {"symbol": "HDFCLIFE", "name": "HDFC Life", "sector": "Financial Services"}
+    - {"symbol": "HINDALCO", "name": "Hindalco Industries", "sector": "Metals & Mining"}
+    - {"symbol": "HINDUNILVR", "name": "Hindustan Unilever", "sector": "Fast Moving Consumer Goods"}
+    - {"symbol": "ICICIBANK", "name": "ICICI Bank", "sector": "Financial Services"}
+    - {"symbol": "INDIGO", "name": "IndiGo", "sector": "Services"}
+    - {"symbol": "INFY", "name": "Infosys", "sector": "Information Technology"}
+    - {"symbol": "ITC", "name": "ITC", "sector": "Fast Moving Consumer Goods"}
+    - {"symbol": "JIOFIN", "name": "Jio Financial Services", "sector": "Financial Services"}
+    - {"symbol": "JSWSTEEL", "name": "JSW Steel", "sector": "Metals & Mining"}
+    - {"symbol": "KOTAKBANK", "name": "Kotak Mahindra Bank", "sector": "Financial Services"}
+    - {"symbol": "LT", "name": "Larsen & Toubro", "sector": "Construction"}
+    - {"symbol": "M&M", "name": "Mahindra & Mahindra", "sector": "Automobile and Auto Components"}
+    - {"symbol": "MARUTI", "name": "Maruti Suzuki", "sector": "Automobile and Auto Components"}
+    - {"symbol": "MAXHEALTH", "name": "Max Healthcare", "sector": "Healthcare"}
+    - {"symbol": "NESTLEIND", "name": "Nestle India", "sector": "Fast Moving Consumer Goods"}
+    - {"symbol": "NTPC", "name": "NTPC", "sector": "Power"}
+    - {"symbol": "ONGC", "name": "Oil and Natural Gas Corporation", "sector": "Oil, Gas & Consumable Fuels"}
+    - {"symbol": "POWERGRID", "name": "Power Grid", "sector": "Power"}
+    - {"symbol": "RELIANCE", "name": "Reliance Industries", "sector": "Oil, Gas & Consumable Fuels"}
+    - {"symbol": "SBILIFE", "name": "SBI Life Insurance Company", "sector": "Financial Services"}
+    - {"symbol": "SHRIRAMFIN", "name": "Shriram Finance", "sector": "Financial Services"}
+    - {"symbol": "SBIN", "name": "State Bank of India", "sector": "Financial Services"}
+    - {"symbol": "SUNPHARMA", "name": "Sun Pharma", "sector": "Healthcare"}
+    - {"symbol": "TCS", "name": "Tata Consultancy Services", "sector": "Information Technology"}
+    - {"symbol": "TATACONSUM", "name": "Tata Consumer Products", "sector": "Fast Moving Consumer Goods"}
+    - {"symbol": "TMPV", "name": "Tata Motors Passenger Vehicles", "sector": "Automobile and Auto Components"}
+    - {"symbol": "TATASTEEL", "name": "Tata Steel", "sector": "Metals & Mining"}
+    - {"symbol": "TECHM", "name": "Tech Mahindra", "sector": "Information Technology"}
+    - {"symbol": "TITAN", "name": "Titan Company", "sector": "Consumer Durables"}
+    - {"symbol": "TRENT", "name": "Trent", "sector": "Consumer Services"}
+    - {"symbol": "ULTRACEMCO", "name": "UltraTech Cement", "sector": "Construction Materials"}
+    - {"symbol": "ABB", "name": "ABB India", "sector": "Capital Goods"}
+    - {"symbol": "ADANIENSOL", "name": "Adani Energy Solutions", "sector": "Power"}
+    - {"symbol": "ADANIGREEN", "name": "Adani Green Energy", "sector": "Power"}
+    - {"symbol": "ADANIPOWER", "name": "Adani Power", "sector": "Power"}
+    - {"symbol": "AMBUJACEM", "name": "Ambuja Cements", "sector": "Construction Materials"}
+    - {"symbol": "BAJAJHLDNG", "name": "Bajaj Holdings", "sector": "Financial Services"}
+    - {"symbol": "BANKBARODA", "name": "Bank of Baroda", "sector": "Financial Services"}
+    - {"symbol": "BPCL", "name": "Bharat Petroleum", "sector": "Oil, Gas & Consumable Fuels"}
+    - {"symbol": "BRITANNIA", "name": "Britannia Industries", "sector": "Fast Moving Consumer Goods"}
+    - {"symbol": "BOSCHLTD", "name": "Bosch", "sector": "Automobile and Auto Components"}
+    - {"symbol": "CANBK", "name": "Canara Bank", "sector": "Financial Services"}
+    - {"symbol": "CGPOWER", "name": "CG Power and Industrial Solutions", "sector": "Capital Goods"}
+    - {"symbol": "CHOLAFIN", "name": "Cholamandalam", "sector": "Financial Services"}
+    - {"symbol": "CUMMINSIND", "name": "Cummins India", "sector": "Capital Goods"}
+    - {"symbol": "DIVISLAB", "name": "Divi's Laboratories", "sector": "Healthcare"}
+    - {"symbol": "DLF", "name": "DLF", "sector": "Realty"}
+    - {"symbol": "DMART", "name": "DMart", "sector": "Consumer Services"}
+    - {"symbol": "GAIL", "name": "GAIL", "sector": "Oil, Gas & Consumable Fuels"}
+    - {"symbol": "GODREJCP", "name": "Godrej Consumer Products", "sector": "Fast Moving Consumer Goods"}
+    - {"symbol": "HDFCAMC", "name": "HDFC Asset Management", "sector": "Financial Services"}
+    - {"symbol": "HAL", "name": "Hindustan Aeronautics", "sector": "Capital Goods"}
+    - {"symbol": "HINDZINC", "name": "Hindustan Zinc", "sector": "Metals & Mining"}
+    - {"symbol": "HYUNDAI", "name": "Hyundai Motor India", "sector": "Automobile and Auto Components"}
+    - {"symbol": "INDHOTEL", "name": "Indian Hotels Company", "sector": "Consumer Services"}
+    - {"symbol": "IOC", "name": "Indian Oil Corporation", "sector": "Oil, Gas & Consumable Fuels"}
+    - {"symbol": "IRFC", "name": "IRFC", "sector": "Financial Services"}
+    - {"symbol": "JINDALSTEL", "name": "Jindal Steel", "sector": "Metals & Mining"}
+    - {"symbol": "LODHA", "name": "Lodha", "sector": "Realty"}
+    - {"symbol": "LTM", "name": "LTM", "sector": "Information Technology"}
+    - {"symbol": "MAZDOCK", "name": "Mazagon Dock Shipbuilders", "sector": "Capital Goods"}
+    - {"symbol": "MUTHOOTFIN", "name": "Muthoot Finance", "sector": "Financial Services"}
+    - {"symbol": "PIDILITIND", "name": "Pidilite Industries", "sector": "Chemicals"}
+    - {"symbol": "PFC", "name": "Power Finance Corporation", "sector": "Financial Services"}
+    - {"symbol": "PNB", "name": "Punjab National Bank", "sector": "Financial Services"}
+    - {"symbol": "RECLTD", "name": "REC", "sector": "Financial Services"}
+    - {"symbol": "MOTHERSON", "name": "Samvardhana Motherson", "sector": "Automobile and Auto Components"}
+    - {"symbol": "SHREECEM", "name": "Shree Cement", "sector": "Construction Materials"}
+    - {"symbol": "SIEMENS", "name": "Siemens", "sector": "Capital Goods"}
+    - {"symbol": "ENRIN", "name": "Siemens Energy", "sector": "Capital Goods"}
+    - {"symbol": "SOLARINDS", "name": "Solar Industries", "sector": "Chemicals"}
+    - {"symbol": "TATACAP", "name": "Tata Capital", "sector": "Financial Services"}
+    - {"symbol": "TMCV", "name": "Tata Motors", "sector": "Automobile and Auto Components"}
+    - {"symbol": "TATAPOWER", "name": "Tata Power", "sector": "Power"}
+    - {"symbol": "TORNTPHARM", "name": "Torrent Pharmaceuticals", "sector": "Healthcare"}
+    - {"symbol": "TVSMOTOR", "name": "TVS Motor Company", "sector": "Automobile and Auto Components"}
+    - {"symbol": "UNIONBANK", "name": "Union Bank of India", "sector": "Financial Services"}
+    - {"symbol": "UNITDSPR", "name": "United Spirits", "sector": "Fast Moving Consumer Goods"}
+    - {"symbol": "VBL", "name": "Varun Beverages", "sector": "Fast Moving Consumer Goods"}
+    - {"symbol": "VEDL", "name": "Vedanta", "sector": "Metals & Mining"}
+    - {"symbol": "ZYDUSLIFE", "name": "Zydus Lifesciences", "sector": "Healthcare"}
+  midcap150:
+    - {"symbol": "LICI", "name": "Life Insurance Corporation of India", "sector": "Financial Services"}
+    - {"symbol": "BSE", "name": "BSE Limited", "sector": "Financial Services"}
+    - {"symbol": "BHEL", "name": "Bharat Heavy Electricals", "sector": "Industrials"}
+    - {"symbol": "GROWW", "name": "Billionbrains Garage Ventures", "sector": "Financial Services"}
+    - {"symbol": "POWERINDIA", "name": "Hitachi Energy India", "sector": "Technology"}
+    - {"symbol": "ICICIAMC", "name": "ICICI Prudential Asset Management Company", "sector": "Financial Services"}
+    - {"symbol": "LAURUSLABS", "name": "Laurus Labs", "sector": "Healthcare"}
+    - {"symbol": "IDEA", "name": "Vodafone Idea", "sector": "Communication Services"}
+    - {"symbol": "LENSKART", "name": "Lenskart Solutions", "sector": "Consumer Services"}
+    - {"symbol": "INDIANB", "name": "Indian Bank", "sector": "Financial Services"}
+    - {"symbol": "MARICO", "name": "Marico", "sector": "Consumer Defensive"}
+    - {"symbol": "LGEINDIA", "name": "LG Electronics India", "sector": "Consumer Durables"}
+    - {"symbol": "ABCAPITAL", "name": "Aditya Birla Capital", "sector": "Financial Services"}
+    - {"symbol": "MANKIND", "name": "Mankind Pharma", "sector": "Healthcare"}
+    - {"symbol": "PAYTM", "name": "One97 Communications", "sector": "Technology"}
+    - {"symbol": "POLYCAB", "name": "Polycab India", "sector": "Industrials"}
+    - {"symbol": "AUROPHARMA", "name": "Aurobindo Pharma", "sector": "Healthcare"}
+    - {"symbol": "GVT&D", "name": "GE Vernova T&D India", "sector": "Industrials"}
+    - {"symbol": "HEROMOTOCO", "name": "Hero MotoCorp", "sector": "Consumer Cyclical"}
+    - {"symbol": "GMRAIRPORT", "name": "GMR Airports", "sector": "Industrials"}
+    - {"symbol": "MCX", "name": "Multi Commodity Exchange of India", "sector": "Financial Services"}
+    - {"symbol": "NYKAA", "name": "FSN E-Commerce Ventures", "sector": "Consumer Cyclical"}
+    - {"symbol": "PERSISTENT", "name": "Persistent Systems", "sector": "Technology"}
+    - {"symbol": "INDUSTOWER", "name": "Indus Towers", "sector": "Communication Services"}
+    - {"symbol": "LUPIN", "name": "Lupin", "sector": "Healthcare"}
+    - {"symbol": "COFORGE", "name": "Coforge", "sector": "Technology"}
+    - {"symbol": "JSWENERGY", "name": "JSW Energy", "sector": "Utilities"}
+    - {"symbol": "BHARATFORG", "name": "Bharat Forge", "sector": "Consumer Cyclical"}
+    - {"symbol": "FEDERALBNK", "name": "The Federal Bank", "sector": "Financial Services"}
+    - {"symbol": "ASHOKLEY", "name": "Ashok Leyland", "sector": "Industrials"}
+    - {"symbol": "LLOYDSME", "name": "Lloyds Metals and Energy", "sector": "Basic Materials"}
+    - {"symbol": "GLENMARK", "name": "Glenmark Pharmaceuticals", "sector": "Healthcare"}
+    - {"symbol": "ICICIGI", "name": "ICICI Lombard General Insurance", "sector": "Financial Services"}
+    - {"symbol": "OFSS", "name": "Oracle Financial Services Software", "sector": "Technology"}
+    - {"symbol": "JSWINFRA", "name": "JSW Infrastructure", "sector": "Industrials"}
+    - {"symbol": "UNOMINDA", "name": "UNO Minda", "sector": "Consumer Cyclical"}
+    - {"symbol": "HINDPETRO", "name": "Hindustan Petroleum Corporation", "sector": "Energy"}
+    - {"symbol": "PHOENIXLTD", "name": "The Phoenix Mills", "sector": "Real Estate"}
+    - {"symbol": "NHPC", "name": "NHPC", "sector": "Utilities"}
+    - {"symbol": "NAUKRI", "name": "Info Edge (India)", "sector": "Communication Services"}
+    - {"symbol": "DIXON", "name": "Dixon Technologies (India)", "sector": "Technology"}
+    - {"symbol": "PRESTIGE", "name": "Prestige Estates Projects", "sector": "Real Estate"}
+    - {"symbol": "SRF", "name": "SRF", "sector": "Basic Materials"}
+    - {"symbol": "MAHABANK", "name": "Bank of Maharashtra", "sector": "Financial Services"}
+    - {"symbol": "BANKINDIA", "name": "Bank of India", "sector": "Financial Services"}
+    - {"symbol": "BHARTIHEXA", "name": "Bharti Hexacom", "sector": "Communication Services"}
+    - {"symbol": "MOTILALOFS", "name": "Motilal Oswal Financial Services", "sector": "Financial Services"}
+    - {"symbol": "IDFCFIRSTB", "name": "IDFC First Bank", "sector": "Financial Services"}
+    - {"symbol": "AUBANK", "name": "AU Small Finance Bank", "sector": "Financial Services"}
+    - {"symbol": "DABUR", "name": "Dabur India", "sector": "Consumer Defensive"}
+    - {"symbol": "INDUSINDBK", "name": "IndusInd Bank", "sector": "Financial Services"}
+    - {"symbol": "HAVELLS", "name": "Havells India", "sector": "Industrials"}
+    - {"symbol": "OBEROIRLTY", "name": "Oberoi Realty", "sector": "Real Estate"}
+    - {"symbol": "KALYANKJIL", "name": "Kalyan Jewellers India", "sector": "Consumer Cyclical"}
+    - {"symbol": "OIL", "name": "Oil India", "sector": "Energy"}
+    - {"symbol": "NTPCGREEN", "name": "NTPC Green Energy", "sector": "Utilities"}
+    - {"symbol": "WAAREEENER", "name": "Waaree Energies", "sector": "Energy"}
+    - {"symbol": "BAJAJHFL", "name": "Bajaj Housing Finance", "sector": "Financial Services"}
+    - {"symbol": "LTF", "name": "L&T Finance", "sector": "Financial Services"}
+    - {"symbol": "SAIL", "name": "Steel Authority of India", "sector": "Basic Materials"}
+    - {"symbol": "APARINDS", "name": "Apar Industries", "sector": "Industrials"}
+    - {"symbol": "FORTIS", "name": "Fortis Healthcare", "sector": "Healthcare"}
+    - {"symbol": "NAM-INDIA", "name": "Nippon Life India Asset Management", "sector": "Financial Services"}
+    - {"symbol": "RADICO", "name": "Radico Khaitan", "sector": "Consumer Defensive"}
+    - {"symbol": "BIOCON", "name": "Biocon", "sector": "Healthcare"}
+    - {"symbol": "ALKEM", "name": "Alkem Laboratories", "sector": "Healthcare"}
+    - {"symbol": "ATGL", "name": "Adani Total Gas", "sector": "Utilities"}
+    - {"symbol": "NMDC", "name": "NMDC", "sector": "Basic Materials"}
+    - {"symbol": "ABBOTINDIA", "name": "Abbott India", "sector": "Healthcare"}
+    - {"symbol": "TORNTPOWER", "name": "Torrent Power", "sector": "Utilities"}
+    - {"symbol": "GICRE", "name": "General Insurance Corporation of India", "sector": "Financial Services"}
+    - {"symbol": "ANTHEM", "name": "Anthem Biosciences", "sector": "Healthcare"}
+    - {"symbol": "JSL", "name": "Jindal Stainless", "sector": "Basic Materials"}
+    - {"symbol": "COROMANDEL", "name": "Coromandel International", "sector": "Basic Materials"}
+    - {"symbol": "SCHAEFFLER", "name": "Schaeffler India", "sector": "Consumer Cyclical"}
+    - {"symbol": "FLUOROCHEM", "name": "Gujarat Fluorochemicals", "sector": "Basic Materials"}
+    - {"symbol": "LINDEINDIA", "name": "Linde India", "sector": "Basic Materials"}
+    - {"symbol": "POLICYBZR", "name": "PB Fintech", "sector": "Financial Services"}
+    - {"symbol": "BERGEPAINT", "name": "Berger Paints India", "sector": "Basic Materials"}
+    - {"symbol": "NATIONALUM", "name": "National Aluminium Company", "sector": "Basic Materials"}
+    - {"symbol": "YESBANK", "name": "Yes Bank", "sector": "Financial Services"}
+    - {"symbol": "GODREJPROP", "name": "Godrej Properties", "sector": "Real Estate"}
+    - {"symbol": "MRF", "name": "MRF", "sector": "Consumer Cyclical"}
+    - {"symbol": "SBICARD", "name": "SBI Cards and Payment Services", "sector": "Financial Services"}
+    - {"symbol": "360ONE", "name": "360 One Wam", "sector": "Financial Services"}
+    - {"symbol": "PETRONET", "name": "Petronet LNG", "sector": "Energy"}
+    - {"symbol": "TATACOMM", "name": "Tata Communications", "sector": "Communication Services"}
+    - {"symbol": "GLAXO", "name": "GlaxoSmithKline Pharmaceuticals", "sector": "Healthcare"}
+    - {"symbol": "MFSL", "name": "Max Financial Services", "sector": "Financial Services"}
+    - {"symbol": "SUZLON", "name": "Suzlon Energy", "sector": "Utilities"}
+    - {"symbol": "COLPAL", "name": "Colgate-Palmolive (India)", "sector": "Consumer Defensive"}
+    - {"symbol": "AIIL", "name": "Authum Investment & Infrastructure", "sector": "Financial Services"}
+    - {"symbol": "UPL", "name": "UPL", "sector": "Basic Materials"}
+    - {"symbol": "SWIGGY", "name": "Swiggy", "sector": "Consumer Cyclical"}
+    - {"symbol": "SUNDARMFIN", "name": "Sundaram Finance", "sector": "Financial Services"}
+    - {"symbol": "LTTS", "name": "L&T Technology Services", "sector": "Technology"}
+    - {"symbol": "IPCALAB", "name": "Ipca Laboratories", "sector": "Healthcare"}
+    - {"symbol": "BALKRISIND", "name": "Balkrishna Industries", "sector": "Consumer Cyclical"}
+    - {"symbol": "MPHASIS", "name": "Mphasis", "sector": "Technology"}
+    - {"symbol": "APLAPOLLO", "name": "APL Apollo Tubes", "sector": "Basic Materials"}
+    - {"symbol": "TIINDIA", "name": "Tube Investments of India", "sector": "Consumer Cyclical"}
+    - {"symbol": "PATANJALI", "name": "Patanjali Foods", "sector": "Consumer Defensive"}
+    - {"symbol": "HDBFS", "name": "HDB Financial Services", "sector": "Financial Services"}
+    - {"symbol": "VMM", "name": "Vishal Mega Mart", "sector": "Consumer Cyclical"}
+    - {"symbol": "ITCHOTELS", "name": "ITC Hotels", "sector": "Consumer Cyclical"}
+    - {"symbol": "BDL", "name": "Bharat Dynamics", "sector": "Industrials"}
+    - {"symbol": "KPRMILL", "name": "K.P.R. Mill", "sector": "Consumer Cyclical"}
+    - {"symbol": "AJANTPHARM", "name": "Ajanta Pharma", "sector": "Healthcare"}
+    - {"symbol": "JKCEMENT", "name": "J.K. Cement", "sector": "Basic Materials"}
+    - {"symbol": "SUPREMEIND", "name": "The Supreme Industries", "sector": "Industrials"}
+    - {"symbol": "VOLTAS", "name": "Voltas", "sector": "Industrials"}
+    - {"symbol": "MEDANTA", "name": "Global Health", "sector": "Healthcare"}
+    - {"symbol": "RVNL", "name": "Rail Vikas Nigam", "sector": "Industrials"}
+    - {"symbol": "M&MFIN", "name": "Mahindra & Mahindra Financial Services", "sector": "Financial Services"}
+    - {"symbol": "PREMIERENE", "name": "Premier Energies", "sector": "Energy"}
+    - {"symbol": "BLUESTARCO", "name": "Blue Star", "sector": "Industrials"}
+    - {"symbol": "ENDURANCE", "name": "Endurance Technologies", "sector": "Consumer Cyclical"}
+    - {"symbol": "IRCTC", "name": "Indian Railway Catering & Tourism Corporation", "sector": "Industrials"}
+    - {"symbol": "KEI", "name": "KEI Industries", "sector": "Industrials"}
+    - {"symbol": "GODREJIND", "name": "Godrej Industries", "sector": "Industrials"}
+    - {"symbol": "PAGEIND", "name": "Page Industries", "sector": "Consumer Cyclical"}
+    - {"symbol": "IREDA", "name": "Indian Renewable Energy Development Agency", "sector": "Financial Services"}
+    - {"symbol": "UBL", "name": "United Breweries", "sector": "Consumer Defensive"}
+    - {"symbol": "LICHSGFIN", "name": "LIC Housing Finance", "sector": "Financial Services"}
+    - {"symbol": "ASTRAL", "name": "Astral", "sector": "Industrials"}
+    - {"symbol": "TATAINVEST", "name": "Tata Investment Corporation", "sector": "Financial Services"}
+    - {"symbol": "EXIDEIND", "name": "Exide Industries", "sector": "Consumer Cyclical"}
+    - {"symbol": "NLCINDIA", "name": "NLC India", "sector": "Utilities"}
+    - {"symbol": "CONCOR", "name": "Container Corporation of India", "sector": "Industrials"}
+    - {"symbol": "3MINDIA", "name": "3M India", "sector": "Industrials"}
+    - {"symbol": "THERMAX", "name": "Thermax", "sector": "Industrials"}
+    - {"symbol": "HUDCO", "name": "Housing and Urban Development Corporation", "sector": "Financial Services"}
+    - {"symbol": "AIAENG", "name": "AIA Engineering", "sector": "Industrials"}
+    - {"symbol": "COCHINSHIP", "name": "Cochin Shipyard", "sector": "Industrials"}
+    - {"symbol": "HEXT", "name": "Hexaware Technologies", "sector": "Technology"}
+    - {"symbol": "CRISIL", "name": "Crisil", "sector": "Financial Services"}
+    - {"symbol": "ESCORTS", "name": "Escorts Kubota", "sector": "Industrials"}
+    - {"symbol": "GODFRYPHLP", "name": "Godfrey Phillips India", "sector": "Consumer Defensive"}
+    - {"symbol": "JUBLFOOD", "name": "Jubilant FoodWorks", "sector": "Consumer Cyclical"}
+    - {"symbol": "DALBHARAT", "name": "Dalmia Bharat", "sector": "Basic Materials"}
+    - {"symbol": "APOLLOTYRE", "name": "Apollo Tyres", "sector": "Consumer Cyclical"}
+    - {"symbol": "HONAUT", "name": "Honeywell Automation India", "sector": "Industrials"}
+    - {"symbol": "PIIND", "name": "PI Industries", "sector": "Basic Materials"}
+    - {"symbol": "NIACL", "name": "The New India Assurance Company", "sector": "Financial Services"}
+    - {"symbol": "TATAELXSI", "name": "Tata Elxsi", "sector": "Technology"}
+    - {"symbol": "ACC", "name": "ACC", "sector": "Basic Materials"}
+    - {"symbol": "AWL", "name": "AWL Agri Business", "sector": "Consumer Defensive"}
+    - {"symbol": "SJVN", "name": "SJVN", "sector": "Utilities"}
+    - {"symbol": "KPITTECH", "name": "KPIT Technologies", "sector": "Technology"}
+```

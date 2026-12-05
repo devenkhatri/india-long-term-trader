@@ -16,7 +16,12 @@ description: Use when the owner has an amount to invest ("I have Rs 10,000, whic
    ```
    If `data.profile` is null, run the investor-profile skill first. Note `band`, `horizon_years` and `exclusions`.
 2. Ask whether the money is a one-time lump sum or a monthly SIP, unless already stated. Ask the emergency-fund question if the profile shows it is not covered.
-3. Market mood and stock picks. If the market-pulse skill exists, use it to get the mood (Calm, Cautious, Stressed, Opportunity); otherwise assume Calm and say so. If the stock-check skill exists, run it (light) on the top candidates; otherwise ask the owner for preferred stocks and use fund-check for the core fund. Candidate stocks need a verdict (Buy now, Buy in parts, Wait, Avoid), a last price and a one-line reason.
+3. Market mood. Run the market-pulse skill to get the mood (Calm, Cautious, Stressed, Opportunity).
+   Stock picks, in order:
+   - `uv run python -m engine plan-candidates --universe nifty100` (or `midcap150`, or `both`; add `--band B` and `--exclude X,Y` to override the profile). Stage 1 screens the universe on public yfinance numbers (ROE, debt/equity, PE) and gives up to 10 finalists marked `stage: 1`, confidence low. Finalists with a Screener export in `data/screener/` get the full quality and valuation check (`stage: 2`); the rest carry `needs_export: true`.
+   - If `universe_stale` is true or a warning says the universe file is old, say so and offer to refresh `knowledge/universe.md` (Nifty 100 and Midcap 150 lists, after the March and September rebalances).
+   - Tell the owner which 2-4 Screener exports would complete the check (`exports_to_raise_confidence`): open the company page on screener.in, Export to Excel, save as `data/screener/<SYMBOL>.xlsx`. This is optional; without it the picks stay low confidence and the table must say so.
+   - Run the stock-check skill (light: quality, valuation and serious news flags) on the top 3-4 picks. Candidate stocks need a verdict (Buy now, Buy in parts, Wait, Avoid), a last price and a one-line reason.
 4. Core candidate: run the fund-check skill for an index fund (and `etf-check` for any ETF). For an ETF pass `poor_buy` from `etf-check`; for a fund pass its `code`. Pass the same `index` on an ETF and its index fund so the planner can swap a poor ETF for the fund.
 5. Write the candidates to `data/tmp/candidates.json`, a list of objects: `symbol`, `name`, `price`, `verdict`, `kind` (`stock`, `fund` or `etf`), plus `code` for funds, `poor_buy` and `index` for ETFs/funds. Then plan:
    ```bash
