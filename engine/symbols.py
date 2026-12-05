@@ -9,75 +9,61 @@ import re
 from datetime import date
 from difflib import SequenceMatcher
 
-from engine import cli, store
-from engine.nse_client import NSEClient
+import httpx
 
-EQUITY_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-SME_URL = "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv"
-SME_SERIES = {"SM", "ST"}
+from engine import cli, store
+
+KITE_URL = "https://api.kite.trade/instruments/NSE"
+SME_SUFFIXES = ("-SM", "-ST")
 _FUZZY_CUTOFF = 0.6
 _MAX_CANDIDATES = 5
 _STOP = {"limited", "ltd", "the", "of", "and", "co", "company"}
 
 
-def _fetch_text(url: str) -> str:
-    """Single network entry point; goes through the shared NSE client."""
-    dest = store.data_dir() / "cache" / "_download" / url.rsplit("/", 1)[-1]
-    NSEClient().download(url, dest)
-    try:
-        return dest.read_text(encoding="utf-8-sig")
-    finally:
-        dest.unlink(missing_ok=True)
+def _download() -> str:
+    """Single network entry point: plain GET of Zerodha's public instrument list."""
+    r = httpx.get(KITE_URL, timeout=60, follow_redirects=True)
+    r.raise_for_status()
+    return r.text
 
 
 def _parse(text: str) -> list[dict]:
+    """Keep only NSE cash-equity rows (instrument_type EQ, segment NSE); INDICES etc. are dropped."""
     rows = []
-    for rec in csv.DictReader(io.StringIO(text)):
-        rec = {(k or "").strip().upper(): (v or "").strip() for k, v in rec.items()}
-        if rec.get("SYMBOL"):
-            rows.append({"symbol": rec["SYMBOL"],
-                         "name": rec.get("NAME OF COMPANY", ""),
-                         "series": rec.get("SERIES", "")})
-    return rows
-
-
-def _download_lists() -> list[dict]:
-    rows = _parse(_fetch_text(EQUITY_URL))
-    try:
-        rows += _parse(_fetch_text(SME_URL))
-    except Exception:  # SME list is best effort; main list is required
-        pass
+    for rec in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
+        rec = {(k or "").strip(): (v or "").strip() for k, v in rec.items()}
+        sym = rec.get("tradingsymbol", "")
+        if not sym or rec.get("instrument_type") != "EQ" or rec.get("segment") != "NSE":
+            continue
+        suffix = next((x[1:] for x in SME_SUFFIXES if sym.endswith(x)), "")
+        rows.append({"symbol": sym, "name": rec.get("name", ""), "series": suffix or "EQ"})
     return rows
 
 
 def _load_ex() -> tuple[list[dict], list[str]]:
     """Return (rows, warnings). Falls back to the newest cached list if the download fails."""
     cache = store.data_dir() / "cache"
-    path = cache / f"equity_list_{date.today().isoformat()}.csv"
+    path = cache / f"kite_instruments_{date.today().isoformat()}.csv"
     if path.exists():
         return _parse(path.read_text(encoding="utf-8")), []
     try:
-        rows = _download_lists()
+        text = _download()
+        rows = _parse(text)
         if not rows:
-            raise RuntimeError("NSE equity list is empty")
+            raise RuntimeError("Kite instrument list is empty")
     except Exception as e:
-        older = sorted(cache.glob("equity_list_*.csv"))
+        older = sorted(cache.glob("kite_instruments_*.csv"))
         if not older:
             raise
         latest = older[-1]
-        as_of = latest.stem.removeprefix("equity_list_")
+        as_of = latest.stem.removeprefix("kite_instruments_")
         return (_parse(latest.read_text(encoding="utf-8")),
-                [f"NSE equity list is from {as_of} (today's download failed: {e})"])
+                [f"symbol list from {as_of} (today's download failed: {e})"])
     cache.mkdir(parents=True, exist_ok=True)
-    buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=["SYMBOL", "NAME OF COMPANY", "SERIES"])
-    w.writeheader()
-    for r in rows:
-        w.writerow({"SYMBOL": r["symbol"], "NAME OF COMPANY": r["name"], "SERIES": r["series"]})
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(buf.getvalue(), encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8")
     tmp.replace(path)
-    for old in cache.glob("equity_list_*.csv"):
+    for old in cache.glob("kite_instruments_*.csv"):
         if old != path:
             old.unlink()
     return rows, []
@@ -91,13 +77,21 @@ def _tokens(s: str) -> list[str]:
     return [t for t in re.sub(r"[^a-z0-9]+", " ", s.lower()).split() if t not in _STOP]
 
 
+def _yf_ticker(symbol: str) -> str:
+    for x in SME_SUFFIXES:
+        if symbol.endswith(x):
+            symbol = symbol[:-len(x)]
+    return f"{symbol}.NS"
+
+
 def _result(status, row=None, candidates=None) -> dict:
     return {
         "status": status,
         "symbol": row["symbol"] if row else None,
         "name": row["name"] if row else None,
         "series": row["series"] if row else None,
-        "sme": bool(row and row["series"] in SME_SERIES),
+        "sme": bool(row and row["symbol"].endswith(SME_SUFFIXES)),
+        "yf_ticker": _yf_ticker(row["symbol"]) if row else None,
         "candidates": [{"symbol": c["symbol"], "name": c["name"]} for c in (candidates or [])],
     }
 
@@ -154,10 +148,10 @@ def _resolve_cmd(argv: list[str]) -> None:
     try:
         res = resolve(" ".join(argv))
     except Exception as e:
-        cli.fail(f"could not load NSE equity list: {e}")
+        cli.fail(f"could not load symbol list: {e}")
         return
     warnings = list(res.pop("warnings", []))
     if res["sme"]:
         warnings.append("SME-platform stock: illiquid and high risk; never recommended, analyse only on explicit request.")
-    cli.emit(res, sources=[{"name": "NSE EQUITY_L.csv", "url": EQUITY_URL,
+    cli.emit(res, sources=[{"name": "Zerodha Kite instruments (NSE)", "url": KITE_URL,
                             "as_of": date.today().isoformat()}], warnings=warnings)

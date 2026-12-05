@@ -44,6 +44,9 @@ def _from_broker_file(path: str) -> pd.DataFrame:
 
 def _ticker(symbol: str) -> str:
     s = symbol.strip().upper()
+    for x in ("-SM", "-ST"):  # SME suffix is not part of the Yahoo ticker
+        if s.endswith(x):
+            s = s[:-len(x)]
     return INDEX_MAP.get(s, s if s.startswith("^") or s.endswith(".NS") else f"{s}.NS")
 
 
