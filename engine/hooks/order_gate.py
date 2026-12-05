@@ -1,0 +1,169 @@
+"""PreToolUse hook: blocks broker order tools unless live mode + a matching, fresh, unconsumed approval.
+
+Exit 0 = allow, exit 2 = block (stderr is shown to Claude). Stdlib only and self-contained,
+because it runs under `python -I` (no cwd, no PYTHONPATH). Never writes any file.
+Fail closed: any error while deciding on an order tool, or an unreadable tool name, blocks.
+"""
+import json
+import os
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ORDER_TOOL_RE = re.compile(
+    r"(place|modify).*order|order.*(place|modify)"
+    r"|(place|modify|create|submit|execute|amend|new|add).*(gtt|basket|sip|trade)"
+    r"|(^|[_\W])(buy|sell|square_?off)([_\W]|$)",
+    re.I,
+)
+ALIASES = {
+    "symbol": ("tradingsymbol", "symbol", "trading_symbol", "security_id"),
+    "side": ("transaction_type", "side", "order_side"),
+    "qty": ("quantity", "qty"),
+    "product": ("product", "product_type"),
+    "order_type": ("order_type", "price_type", "ordertype"),
+    "price": ("price", "limit_price", "order_price"),
+}
+OK_PRODUCTS = {"CNC", "DELIVERY", "D"}
+FNO_EXCHANGES = {"NFO", "BFO", "MCX", "CDS", "BCD", "NCO"}
+BAD_VARIETIES = {"CO", "BO", "ICEBERG", "AUCTION"}
+
+
+class Block(Exception):
+    pass
+
+
+def data_dir() -> Path:
+    env = os.environ.get("INVEST_DATA_DIR")
+    return Path(env) if env else Path(__file__).resolve().parents[2] / "data"
+
+
+def read_json(name: str):
+    p = data_dir() / name
+    if not p.exists():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def pick(d: dict, key: str):
+    lowered = {str(k).lower(): v for k, v in d.items()}
+    for alias in ALIASES[key]:
+        if alias in lowered and lowered[alias] not in (None, ""):
+            return lowered[alias]
+    return None
+
+
+def normalise(tool_input) -> dict:
+    if not isinstance(tool_input, dict):
+        raise Block("unrecognised order fields")
+    if any(isinstance(v, list) and v and isinstance(v[0], dict) for v in tool_input.values()):
+        raise Block("unrecognised order fields: multi-order calls are not allowed, place one order at a time")
+    d = tool_input
+    if pick(d, "symbol") is None:  # allow one level of nesting, e.g. {"order": {...}}
+        nested = [v for v in d.values() if isinstance(v, dict)]
+        if len(nested) == 1:
+            d = nested[0]
+    sym, side, qty, prod = (pick(d, k) for k in ("symbol", "side", "qty", "product"))
+    if None in (sym, side, qty, prod):
+        raise Block("unrecognised order fields")
+    side = str(side).strip().upper()
+    if side not in ("BUY", "SELL"):
+        raise Block("unrecognised order fields: side must be BUY or SELL")
+    if isinstance(qty, bool):
+        raise Block("unrecognised order fields: bad quantity")
+    try:
+        f = float(str(qty).strip())
+    except ValueError:
+        raise Block("unrecognised order fields: bad quantity")
+    if f != int(f) or f <= 0:
+        raise Block("unrecognised order fields: quantity must be a positive whole number")
+    return {"symbol": str(sym).strip().upper(), "side": side, "qty": int(f),
+            "product": str(prod).strip().upper(), "raw": d,
+            "order_type": pick(d, "order_type"), "price": pick(d, "price")}
+
+
+def check_safety(o: dict) -> None:
+    if o["product"] not in OK_PRODUCTS:
+        raise Block(f"product {o['product']} is not allowed: delivery (CNC) only, no intraday/margin/NRML/MTF")
+    raw = {str(k).lower(): v for k, v in o["raw"].items()}
+    for key in ("exchange", "segment", "exchange_segment"):
+        v = str(raw.get(key, "")).upper()
+        if any(x in v for x in FNO_EXCHANGES):
+            raise Block("F&O/commodity orders are not allowed")
+    if str(raw.get("instrument_type", "")).upper() in ("FUT", "CE", "PE", "OPT", "FUTURES", "OPTIONS", "OPTSTK", "FUTSTK"):
+        raise Block("F&O orders are not allowed")
+    # FUT suffix, or CE/PE right after a digit (strike). Plain CE/PE endings (RELIANCE) are equities.
+    if re.search(r"(FUT|\d(CE|PE))$", o["symbol"]):
+        raise Block("symbol looks like F&O (FUT/CE/PE): not allowed")
+    if str(raw.get("variety", "")).upper() in BAD_VARIETIES:
+        raise Block("order variety not allowed (cover/bracket/iceberg/auction)")
+    for k, v in raw.items():
+        if ("margin" in k or "leverage" in k) and v not in (None, "", 0, 0.0, False, "0"):
+            raise Block("margin/leverage orders are not allowed")
+    for k in ("trigger_price", "stoploss", "stop_loss", "squareoff", "trailing_stoploss"):
+        if raw.get(k) not in (None, "", 0, 0.0, "0"):
+            raise Block("stop-loss/trigger orders are not allowed")
+
+
+def decide(tool_input) -> None:
+    settings = read_json("settings.json") or {}
+    if settings.get("order_mode", "paper") != "live":
+        raise Block("order_mode is paper mode: no orders are sent to a broker. Use order-desk paper fills, "
+                    "or ask the owner to switch to live explicitly")
+    o = normalise(tool_input)
+    check_safety(o)
+    appr = read_json("approved.json")
+    if not appr or not appr.get("lines"):
+        raise Block("no approval on file: run the order-desk flow and get 'yes, place these'")
+    exp = datetime.fromisoformat(appr["expires_at"])
+    if exp.tzinfo is None:
+        raise Block("approval has an invalid expiry")
+    if exp <= datetime.now(timezone.utc):
+        raise Block("approval expired: propose and get approval again")
+    for line in appr["lines"]:
+        if line.get("consumed") is not False:
+            continue
+        if (str(line["symbol"]).upper(), line["side"], int(line["qty"])) != (o["symbol"], o["side"], o["qty"]):
+            continue
+        if str(line.get("product", "")).upper() != "CNC":
+            continue
+        otype = str(o["order_type"] or "").strip().upper()
+        if line["order_type"] == "LIMIT":
+            if otype not in ("LIMIT", "L"):
+                raise Block("order type must be LIMIT as approved")
+            if o["price"] is None or abs(float(o["price"]) - float(line["limit_price"])) > 0.005:
+                raise Block("limit price does not match the approved line")
+        elif line["order_type"] == "MARKET":
+            if otype not in ("MARKET", "MKT"):
+                raise Block("order type does not match the approved line")
+        else:
+            raise Block("approved line has an unknown order type")
+        return
+    raise Block("order does not match any unconsumed approved line (symbol, side, quantity, product)")
+
+
+def main() -> int:
+    try:
+        event = json.loads(sys.stdin.read())
+        name = event["tool_name"]
+        if not isinstance(name, str) or not name:
+            raise ValueError("bad tool_name")
+    except Exception:
+        print("order gate: could not read the tool call; blocking to be safe", file=sys.stderr)
+        return 2
+    if not ORDER_TOOL_RE.search(name):
+        return 0
+    try:
+        decide(event.get("tool_input"))
+    except Block as b:
+        print(f"Order blocked by order gate: {b}", file=sys.stderr)
+        return 2
+    except BaseException as e:  # fail closed
+        print(f"Order blocked by order gate: internal error ({type(e).__name__}); failing closed", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
