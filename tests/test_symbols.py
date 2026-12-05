@@ -68,3 +68,44 @@ def test_sme_flagged():
 
 def test_empty_query_not_found():
     assert symbols.resolve("  ")["status"] == "not_found"
+
+
+def test_falls_back_to_cached_list_with_warning(data_dir, monkeypatch):
+    from engine.nse_client import NSEUnavailable
+    cache = data_dir / "cache"
+    today = cache / f"equity_list_{date.today().isoformat()}.csv"
+    old = cache / "equity_list_2026-01-02.csv"
+    today.rename(old)
+
+    def down(*a, **k):
+        raise NSEUnavailable("blocked")
+    monkeypatch.setattr(symbols, "_download_lists", down)
+    r = symbols.resolve("TCS")
+    assert r["status"] == "ok" and r["symbol"] == "TCS"
+    assert any("2026-01-02" in w for w in r["warnings"])
+    assert old.exists()
+
+
+def test_no_cache_and_download_fails_raises(data_dir, monkeypatch):
+    for f in (data_dir / "cache").glob("equity_list_*.csv"):
+        f.unlink()
+
+    def down(*a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(symbols, "_download_lists", down)
+    with pytest.raises(RuntimeError):
+        symbols.resolve("TCS")
+
+
+def test_fetch_text_uses_nse_client(monkeypatch):
+    seen = {}
+
+    class Fake:
+        def download(self, url, dest):
+            seen["url"] = url
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text("SYMBOL\nX\n")
+            return dest
+    monkeypatch.setattr(symbols, "NSEClient", Fake)
+    assert symbols._fetch_text("https://nsearchives.nseindia.com/a.csv") == "SYMBOL\nX\n"
+    assert seen["url"].endswith("a.csv")

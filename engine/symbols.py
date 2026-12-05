@@ -10,11 +10,10 @@ from datetime import date
 from difflib import SequenceMatcher
 
 from engine import cli, store
+from engine.nse_client import NSEClient
 
 EQUITY_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
 SME_URL = "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv"
-_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 SME_SERIES = {"SM", "ST"}
 _FUZZY_CUTOFF = 0.6
 _MAX_CANDIDATES = 5
@@ -22,12 +21,13 @@ _STOP = {"limited", "ltd", "the", "of", "and", "co", "company"}
 
 
 def _fetch_text(url: str) -> str:
-    """Single network entry point (Task 3 may swap for nse_client)."""
-    import httpx
-    r = httpx.get(url, headers={"User-Agent": _UA, "Accept": "text/csv,*/*"},
-                  timeout=30, follow_redirects=True)
-    r.raise_for_status()
-    return r.text
+    """Single network entry point; goes through the shared NSE client."""
+    dest = store.data_dir() / "cache" / "_download" / url.rsplit("/", 1)[-1]
+    NSEClient().download(url, dest)
+    try:
+        return dest.read_text(encoding="utf-8-sig")
+    finally:
+        dest.unlink(missing_ok=True)
 
 
 def _parse(text: str) -> list[dict]:
@@ -50,14 +50,24 @@ def _download_lists() -> list[dict]:
     return rows
 
 
-def _load() -> list[dict]:
+def _load_ex() -> tuple[list[dict], list[str]]:
+    """Return (rows, warnings). Falls back to the newest cached list if the download fails."""
     cache = store.data_dir() / "cache"
     path = cache / f"equity_list_{date.today().isoformat()}.csv"
     if path.exists():
-        return _parse(path.read_text(encoding="utf-8"))
-    rows = _download_lists()
-    if not rows:
-        raise RuntimeError("NSE equity list is empty")
+        return _parse(path.read_text(encoding="utf-8")), []
+    try:
+        rows = _download_lists()
+        if not rows:
+            raise RuntimeError("NSE equity list is empty")
+    except Exception as e:
+        older = sorted(cache.glob("equity_list_*.csv"))
+        if not older:
+            raise
+        latest = older[-1]
+        as_of = latest.stem.removeprefix("equity_list_")
+        return (_parse(latest.read_text(encoding="utf-8")),
+                [f"NSE equity list is from {as_of} (today's download failed: {e})"])
     cache.mkdir(parents=True, exist_ok=True)
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=["SYMBOL", "NAME OF COMPANY", "SERIES"])
@@ -70,7 +80,11 @@ def _load() -> list[dict]:
     for old in cache.glob("equity_list_*.csv"):
         if old != path:
             old.unlink()
-    return rows
+    return rows, []
+
+
+def _load() -> list[dict]:
+    return _load_ex()[0]
 
 
 def _tokens(s: str) -> list[str]:
@@ -92,7 +106,14 @@ def resolve(query: str) -> dict:
     q = (query or "").strip()
     if not q:
         return _result("not_found")
-    rows = _load()
+    rows, warns = _load_ex()
+    res = _resolve_rows(q, rows)
+    if warns:
+        res["warnings"] = warns
+    return res
+
+
+def _resolve_rows(q: str, rows: list[dict]) -> dict:
     for r in rows:
         if r["symbol"].upper() == q.upper():
             return _result("ok", r)
@@ -135,7 +156,7 @@ def _resolve_cmd(argv: list[str]) -> None:
     except Exception as e:
         cli.fail(f"could not load NSE equity list: {e}")
         return
-    warnings = []
+    warnings = list(res.pop("warnings", []))
     if res["sme"]:
         warnings.append("SME-platform stock: illiquid and high risk; never recommended, analyse only on explicit request.")
     cli.emit(res, sources=[{"name": "NSE EQUITY_L.csv", "url": EQUITY_URL,
