@@ -1,11 +1,13 @@
-"""PreToolUse hook: blocks broker order tools unless live mode + a matching, fresh, unconsumed approval.
+"""PreToolUse hook (one approval = one broker call): blocks broker order tools unless live mode + a matching, fresh, unconsumed approval.
 
 Exit 0 = allow, exit 2 = block (stderr is shown to Claude). Stdlib only and self-contained,
-because it runs under `python -I` (no cwd, no PYTHONPATH). Never writes any file.
+because it runs under `python -I` (no cwd, no PYTHONPATH). The only write is atomically marking the matched approved line consumed when it allows a call.
 Fail closed: any error while deciding on an order tool, or an unreadable tool name, blocks.
 """
+import fcntl
 import json
 import os
+import tempfile
 import re
 import sys
 from datetime import datetime, timezone
@@ -106,13 +108,37 @@ def check_safety(o: dict) -> None:
             raise Block("stop-loss/trigger orders are not allowed")
 
 
-def decide(tool_input) -> None:
+def consume(appr: dict, index: int, tool_name: str) -> None:
+    line = appr["lines"][index]
+    line["consumed"] = True
+    line["consumed_at"] = datetime.now(timezone.utc).isoformat()
+    line["consumed_by_tool"] = tool_name
+    d = data_dir()
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(dir=d, prefix="approved.json.", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(appr, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, d / "approved.json")
+    except BaseException:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+        raise Block("could not mark the approval as used (consume write failed); blocking to be safe")
+
+
+def decide(tool_input, tool_name: str = "") -> None:
     settings = read_json("settings.json") or {}
     if settings.get("order_mode", "paper") != "live":
         raise Block("order_mode is paper mode: no orders are sent to a broker. Use order-desk paper fills, "
                     "or ask the owner to switch to live explicitly")
     o = normalise(tool_input)
     check_safety(o)
+    with open(data_dir() / "approved.lock", "a") as lock:  # serialise parallel hook runs
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        match_and_consume(o, tool_name)
+
+
+def match_and_consume(o: dict, tool_name: str) -> None:
     appr = read_json("approved.json")
     if not appr or not appr.get("lines"):
         raise Block("no approval on file: run the order-desk flow and get 'yes, place these'")
@@ -121,7 +147,7 @@ def decide(tool_input) -> None:
         raise Block("approval has an invalid expiry")
     if exp <= datetime.now(timezone.utc):
         raise Block("approval expired: propose and get approval again")
-    for line in appr["lines"]:
+    for idx, line in enumerate(appr["lines"]):
         if line.get("consumed") is not False:
             continue
         if (str(line["symbol"]).upper(), line["side"], int(line["qty"])) != (o["symbol"], o["side"], o["qty"]):
@@ -139,7 +165,11 @@ def decide(tool_input) -> None:
                 raise Block("order type does not match the approved line")
         else:
             raise Block("approved line has an unknown order type")
+        consume(appr, idx, tool_name)
         return
+    if any(l.get("consumed") is True and (str(l["symbol"]).upper(), l["side"], int(l["qty"])) == (o["symbol"], o["side"], o["qty"])
+           for l in appr["lines"]):
+        raise Block("approved line already used (one approval = one broker call); ask the owner to approve again")
     raise Block("order does not match any unconsumed approved line (symbol, side, quantity, product)")
 
 
@@ -155,7 +185,7 @@ def main() -> int:
     if not ORDER_TOOL_RE.search(name):
         return 0
     try:
-        decide(event.get("tool_input"))
+        decide(event.get("tool_input"), name)
     except Block as b:
         print(f"Order blocked by order gate: {b}", file=sys.stderr)
         return 2

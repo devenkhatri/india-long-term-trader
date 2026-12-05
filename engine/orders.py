@@ -155,12 +155,12 @@ def record(proposal_id: str, line_index: int, broker_response: dict) -> None:
     if not isinstance(line_index, int) or not 0 <= line_index < len(a["lines"]):
         raise ValueError("bad line index")
     line = a["lines"][line_index]
-    if line["consumed"]:
-        raise ValueError("line already consumed")
-    line["consumed"] = True
+    line["consumed"] = True  # normally already set by the order gate; tolerate either way
+    line["broker_response"] = broker_response
     store.write_json("approved.json", a)
     _log("broker_response", proposal_id=proposal_id, line_index=line_index, line={
-        k: v for k, v in line.items() if k != "consumed"}, broker_response=broker_response, paper=False)
+        k: v for k, v in line.items() if k not in ("consumed", "broker_response")},
+        broker_response=broker_response, paper=False)
 
 
 def paper_fill(proposal_id: str) -> list[dict]:

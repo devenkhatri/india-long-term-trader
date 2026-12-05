@@ -138,8 +138,7 @@ def test_record_marks_line_consumed_and_logs():
     assert [l["consumed"] for l in a["lines"]] == [True, False]
     ev = [e for e in store.read_jsonl("orders.jsonl") if e["event"] == "broker_response"]
     assert ev[0]["broker_response"] == {"order_id": "123"} and ev[0]["paper"] is False
-    with pytest.raises(ValueError):
-        orders.record(p["proposal_id"], 0, {})
+    orders.record(p["proposal_id"], 0, {"order_id": "again"})  # tolerates already consumed
     with pytest.raises(ValueError):
         orders.record(p["proposal_id"], 9, {})
     with pytest.raises(ValueError):

@@ -29,7 +29,7 @@ description: Use when an order list needs to be placed or simulated, when the ow
    ```
    If `stale` is true, the approval is cancelled. Tell the owner the price moved more than 1%, propose again with the new prices and ask again.
 7. Paper mode: `orders.paper_fill('PROPOSAL_ID')` and show the simulated fills, tagged paper.
-   Live mode: place each line, one by one, with the broker's order tool, exactly as approved (same symbol, side, quantity, LIMIT type, limit price, product CNC, regular variety). After each broker response, immediately run `orders.record('PROPOSAL_ID', LINE_INDEX, BROKER_RESPONSE_DICT)` and report the result. If the hook blocks a call, report the reason; never retry with changed fields.
+   Live mode: place each line, one by one, with the broker's order tool, exactly as approved (same symbol, side, quantity, LIMIT type, limit price, product CNC, regular variety). The hook uses up each approved line the moment it allows a call (one approval = one broker call). After each broker response, immediately run `orders.record('PROPOSAL_ID', LINE_INDEX, BROKER_RESPONSE_DICT)` and report the result. If the hook blocks a call, report the reason; never retry with changed fields. If a broker call errors, do not retry it: the hook will block with "already used". Tell the owner and ask them to approve again (start from step 2).
 8. After buys, offer to capture a one-line thesis for thesis-journal (skippable).
 9. Switching mode: to go live, the owner must say `yes, switch to live`, then run `orders.set_mode('live', 'OWNER_TEXT')`. Switching back to paper needs no confirmation: `orders.set_mode('paper', '')`.
 

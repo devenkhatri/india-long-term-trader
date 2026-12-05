@@ -139,7 +139,32 @@ def test_gate_allows_matching_live_order(data_dir):
     approve()
     r = run_gate(TOOL, GOOD, data_dir)
     assert r.returncode == 0, r.stderr
-    # gate must not mutate approved.json
+
+
+def test_gate_consumes_line_on_allow(data_dir):
+    approve([line(), line(symbol="INFY")])
+    assert run_gate(TOOL, GOOD, data_dir).returncode == 0
+    lines = store.read_json("approved.json")["lines"]
+    assert lines[0]["consumed"] is True and lines[1]["consumed"] is False
+    assert lines[0]["consumed_at"] and lines[0]["consumed_by_tool"] == TOOL
+
+
+def test_gate_blocks_replay_of_same_line(data_dir):
+    approve()
+    assert run_gate(TOOL, GOOD, data_dir).returncode == 0
+    r = run_gate(TOOL, GOOD, data_dir)
+    blocked(r, "already used")
+
+
+def test_gate_blocks_if_consume_write_fails(data_dir):
+    approve()
+    (data_dir / "approved.lock").touch()
+    data_dir.chmod(0o555)
+    try:
+        r = run_gate(TOOL, GOOD, data_dir)
+    finally:
+        data_dir.chmod(0o755)
+    blocked(r, "consume write failed")
     assert store.read_json("approved.json")["lines"][0]["consumed"] is False
 
 
