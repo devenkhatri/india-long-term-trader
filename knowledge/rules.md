@@ -1,0 +1,127 @@
+# Investing rules and thresholds
+
+All numbers the engine uses live in the single yaml block at the bottom. Code reads them with `engine.rules.get("dotted.key")`. Change a number here and every command follows. Sections below explain why each group exists. Background and citations are in `indian-long-term-investing-research.md` and `docs/design/2026-12-05-investing-skills-design.md`.
+
+## Quality
+Long-term compounders earn high returns on capital year after year without leaning on debt. The ROCE test asks for at least 15% in 7 of the last 10 years, the pattern popularised by Indian quality-investing screens (Marcellus "consistent compounders", Screener community filters). Debt/equity at or below 1.0, and cash conversion (operating cash flow / PAT) of at least 70%, catch profits that are not turning into cash. Promoter pledging above 10% of holding is treated as a governance risk. Banks, NBFCs and insurers use a separate rule set.
+
+## Valuation
+Valuation is the ratio of current PE to the stock's own 10-year median PE. Below 0.8 is cheap, below 1.2 fair, below 1.5 expensive, above that very expensive. These bands are the designer's call, not a published standard.
+
+## Cyclicals
+Earnings of commodity-linked sectors peak and trough, so a low PE at the peak is misleading. Stocks in the listed sectors get a cyclical warning.
+
+## Red flags and results quality
+A jump in promoter pledge of 10 percentage points or more is flagged. In quarterly results, other income above 25% of PBT, exceptional items above 10% of PBT, or an effective tax rate outside 15-35% means the headline profit is lower quality. Growth of 10% or more is strong; a PAT drop of 10% or more is weak.
+
+## Smart money
+Insider buying by 3 or more people within 30 days counts as a cluster. Promoter buys weigh 3, institutions 2, individuals 1. Traction means a holding change of at least 0.05 (5 percent of the holding base as a fraction).
+
+## Portfolio
+Trim when one position exceeds 15% of the portfolio. Wait up to 6 weeks to cross the 1-year mark when that turns short-term gains into long-term gains.
+
+## Planner
+Budgets under Rs 25,000 use the small-budget path. Allocations split money between a core index/fund sleeve and direct stocks by risk profile, with caps on small-caps and on any single stock. The splits are the designer's call.
+
+## Orders
+Delivery (CNC) only, LIMIT orders within 0.5% of last price. Re-ask if price moves more than 1% after approval. Order lists above Rs 2,00,000 need a second confirmation. Approvals expire after 15 minutes.
+
+## Funds
+ETFs trading more than 0.5% away from NAV are flagged, and ETFs with daily traded value under Rs 1 crore are illiquid. A fund is good if it beat its benchmark in 60% or more of rolling periods and poor below 40%. Index funds with tracking error above 0.5 are flagged.
+
+## Track record, profile, alerts
+At least 10 closed calls before a hit rate is shown. The risk profile is refreshed every 6 months. Daily alert check runs at 16:15 IST (after market close).
+
+## Tax (India, post July 2024)
+LTCG 12.5% above an Rs 1,25,000 yearly exemption, STCG 20%, plus 4% cess. Long-term means more than 365 days for listed equity.
+
+## Market mood
+Cautious when India VIX is above 20, Nifty is more than 10% below its high, or Nifty PE is more than 1.1 times its median.
+
+```yaml
+quality:
+  roce_min: 15
+  roce_years_required: 7
+  roce_years_window: 10
+  debt_equity_max: 1.0
+  cash_conversion_min: 0.70
+  pledge_max_pct: 10
+valuation:
+  cheap_below: 0.8
+  fair_below: 1.2
+  expensive_below: 1.5
+cyclical:
+  sectors:
+    - Metals & Mining
+    - Cement
+    - Sugar
+    - Commodity Chemicals
+    - Shipping
+    - Oil Refining
+    - Auto Ancillaries - Commodity
+red_flags:
+  pledge_jump_pp: 10
+results:
+  other_income_pbt_max: 0.25
+  exceptional_pbt_max: 0.10
+  tax_rate_min: 0.15
+  tax_rate_max: 0.35
+  strong_growth_pct: 10
+  weak_pat_drop_pct: -10
+smart_money:
+  cluster_insiders: 3
+  cluster_days: 30
+  weights:
+    promoter: 3
+    institution: 2
+    individual: 1
+  traction_threshold_pct: 0.05
+portfolio:
+  trim_position_pct: 15
+  ltcg_wait_weeks: 6
+planner:
+  small_budget: 25000
+  allocations:
+    Conservative:
+      core: 0.8
+      stocks: 0.2
+      smallcap_max: 0.0
+      single_stock_max: 0.10
+    Balanced:
+      core: 0.6
+      stocks: 0.4
+      smallcap_max: 0.15
+      single_stock_max: 0.15
+    Growth:
+      core: 0.4
+      stocks: 0.6
+      smallcap_max: 0.30
+      single_stock_max: 0.20
+orders:
+  limit_band: 0.005
+  reapprove_move: 0.01
+  second_confirm_above: 200000
+  approval_ttl_minutes: 15
+funds:
+  etf_premium_max: 0.005
+  etf_min_traded_value_cr: 1
+  rolling_good_pct: 60
+  rolling_poor_pct: 40
+  index_te_max: 0.5
+track:
+  min_calls: 10
+profile:
+  refresh_months: 6
+tax:
+  ltcg_rate: 0.125
+  stcg_rate: 0.20
+  ltcg_exemption: 125000
+  cess: 0.04
+  ltcg_holding_days: 365
+market:
+  vix_stress: 20
+  drawdown_pct: 10
+  pe_premium_cautious: 1.1
+alerts:
+  time: "16:15"
+```
