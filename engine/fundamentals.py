@@ -100,15 +100,25 @@ def business_quality(f: dict) -> dict:
             "cash_conversion": _cash_conversion(f),
             "pledge": _pledge(f),
         }
-    live = [c for c in checks.values() if c["note"] != "not applicable"]
-    missing = sum(1 for c in live if c["pass"] is None)
-    if any(c["pass"] is False for c in live):
+    core = ["roa"] if f.get("is_financial") else ["roce_consistency", "debt_equity", "cash_conversion"]
+    supp = ["pledge", "gnpa_trend"] if f.get("is_financial") else ["pledge"]
+    notes = {"pledge": "pledge not verified", "gnpa_trend": "bad-loan trend not verified"}
+    for name in supp:
+        if checks[name]["pass"] is None:
+            checks[name]["note"] = notes[name]
+    scored = core + supp
+    if any(checks[n]["pass"] is False for n in scored):
         overall = False
-    elif missing:
+    elif any(checks[n]["pass"] is None for n in core):
         overall = None
     else:
         overall = True
-    confidence = "high" if missing == 0 else "medium" if missing == 1 else "low"
+    if any(checks[n]["pass"] is None for n in core):
+        confidence = "low"
+    elif any(checks[n]["pass"] is None for n in supp):
+        confidence = "medium"
+    else:
+        confidence = "high"
     return {"pass": overall, "checks": checks, "confidence": confidence}
 
 

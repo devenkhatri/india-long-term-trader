@@ -88,10 +88,22 @@ def test_missing_data_is_none_not_pass():
     assert all(c["pass"] is None for c in r["checks"].values())
 
 
-def test_one_missing_gives_medium_confidence():
-    r = fd.business_quality(make(pledge_pct=None))
-    assert r["confidence"] == "medium"
+def test_missing_core_check_gives_none_and_low():
+    r = fd.business_quality(make(cfo=[None] * 10))
     assert r["pass"] is None
+    assert r["confidence"] == "low"
+
+
+def test_missing_pledge_does_not_block_pass():
+    r = fd.business_quality(make(pledge_pct=None))
+    assert r["pass"] is True
+    assert r["confidence"] == "medium"
+    assert r["checks"]["pledge"]["pass"] is None
+    assert "pledge not verified" in r["checks"]["pledge"]["note"]
+
+
+def test_failed_pledge_still_blocks():
+    assert fd.business_quality(make(pledge_pct=10))["pass"] is False
 
 
 def test_failure_beats_missing():
@@ -126,7 +138,20 @@ def test_bank_without_roa_fields_is_none():
     assert r["checks"]["roa"]["pass"] is None
     assert r["checks"]["gnpa_trend"]["pass"] is None
     assert r["pass"] is None
-    assert r["confidence"] != "high"
+    assert r["confidence"] == "low"
+
+
+def test_bank_missing_gnpa_passes_on_roa_medium_confidence():
+    r = fd.business_quality(make(is_financial=True, roa_pct=[1.1, 1.2, 1.3, 1.2, 1.4]))
+    assert r["pass"] is True
+    assert r["confidence"] == "medium"
+    assert "bad-loan trend not verified" in r["checks"]["gnpa_trend"]["note"]
+
+
+def test_bank_failed_gnpa_blocks():
+    r = fd.business_quality(make(is_financial=True, roa_pct=[1.1] * 5,
+                                 gnpa_pct=[1.0, 1.5, 2.0, 2.5, 3.0]))
+    assert r["pass"] is False
 
 
 @pytest.mark.parametrize("ratio,band", [(0.7, "Cheap"), (1.0, "Fair"),
@@ -213,3 +238,13 @@ def test_bank_skips_cash_conversion():
     assert r["checks"]["cash_conversion"]["pass"] is None
     assert r["pass"] is True
     assert r["confidence"] == "high"
+
+
+def test_tcs_screener_export_passes_medium():
+    from pathlib import Path
+    from engine import screener_import
+    path = Path(__file__).parent / "fixtures" / "screener" / "TCS.xlsx"
+    f = screener_import.parse(path, "TCS", industry_lookup=lambda sym: ("IT Services", False))
+    r = fd.business_quality(f)
+    assert r["pass"] is True
+    assert r["confidence"] == "medium"
