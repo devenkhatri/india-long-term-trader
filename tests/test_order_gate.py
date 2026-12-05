@@ -347,3 +347,42 @@ def test_ni1_read_patterns_match_rules_md():
     from engine import rules
     from engine.hooks import order_gate
     assert tuple(rules.get("orders.read_tool_patterns")) == order_gate.READ_TOOL_PATTERNS
+
+
+def test_live_flow_end_to_end_with_fake_broker(data_dir):
+    """Owner prompts via the real capture hook -> live switch -> propose -> approve -> gate script."""
+    from engine import brokers, orders
+
+    capture = GATE.parent / "capture_prompt.py"
+    env = {**os.environ, "INVEST_DATA_DIR": str(data_dir)}
+
+    def owner_types(text, session="sess-1"):
+        payload = {"hook_event_name": "UserPromptSubmit", "prompt": text, "session_id": session}
+        r = subprocess.run([sys.executable, "-I", str(capture)], input=json.dumps(payload),
+                           capture_output=True, text=True, env=env, cwd="/")
+        assert r.returncode == 0, r.stderr
+
+    brokers.register("fakebroker", "fakebroker", "https://fake.example/mcp",
+                     ["read", "place_equity_order"], ["mcp__fakebroker__place_order"], [])
+    tool = "mcp__fakebroker__place_order"
+
+    owner_types("yes, switch to live")
+    orders.set_mode("live")
+    assert store.settings()["order_mode"] == "live"
+
+    prop = orders.propose([{"side": "BUY", "symbol": "RELIANCE", "qty": 1, "price": 1000.0}], "fakebroker")
+    assert prop["mode"] == "live"
+    limit = prop["lines"][0]["limit_price"]
+    owner_types("yes, place these")
+    orders.approve(prop["proposal_id"])
+
+    def call(qty=1, session="sess-1"):
+        return run_gate(tool, {"tradingsymbol": "RELIANCE", "transaction_type": "BUY", "quantity": qty,
+                               "product": "CNC", "order_type": "LIMIT", "price": limit, "exchange": "NSE"},
+                        data_dir, session_id=session)
+
+    blocked(call(qty=2))                      # mismatched quantity
+    blocked(call(session="other-session"))    # different session
+    ok = call()
+    assert ok.returncode == 0, ok.stderr      # matching call allowed
+    blocked(call(), "used")                   # replay blocked

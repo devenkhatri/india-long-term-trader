@@ -11,5 +11,5 @@ Claude Code skills plus a Python engine for long-term investing in Indian equiti
 ## Safety rules
 - Never place a broker order except through the order-desk skill.
 - `order_mode` defaults to `paper`. Orders are delivery (CNC), LIMIT only.
-- Approval is the owner's own typed message, as the whole message (`yes, place these`). Claude never types or simulates it. A mode change cancels all approvals. Hooks (gate, write guard, prompt capture) are speed bumps, not a sandbox: see Residual risk in the order-desk skill.
+- Approval is the owner's own typed message, as the whole message (`yes, place these`). Claude never types or simulates it. A mode change cancels all approvals. Hooks (gate, write guard, prompt capture) are speed bumps, not a sandbox: see Residual risk in the order-desk skill. Going live (the owner's own steps): `docs/going-live.md`.
 - Every recommendation ends with: `Personal research tool, not SEBI-registered advice.`
