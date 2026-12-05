@@ -1,6 +1,6 @@
 # Stock universe: Nifty 100 and Nifty Midcap 150
 
-The budget planner screens these two lists. NSE and niftyindices refuse automated downloads and the owner's Screener account cannot export screens, so the lists are copied from public pages and checked against the Zerodha Kite instrument list (every symbol below resolves there).
+The budget planner screens these two lists. NSE and niftyindices refuse automated downloads, so the lists are copied from public pages and checked against the Zerodha Kite instrument list (every symbol below resolves there).
 
 Refresh after the March and September index rebalances: ask Claude to "refresh the universe", or replace the yaml block below and update `as_of`. The engine warns when the file is older than `universe.stale_days` (200) days.
 

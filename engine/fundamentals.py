@@ -141,7 +141,7 @@ def business_quality(f: dict) -> dict:
 
 
 def is_cyclical(industry, sector=None, name=None) -> bool:
-    """True when the yfinance industry/sector or the Screener company name marks a cyclical business."""
+    """True when the yfinance industry/sector or the company name marks a cyclical business."""
     exact = {x.lower() for x in rules.get("cyclical.sectors") + rules.get("cyclical.industry_exact")}
     kws = [re.compile(r"\b" + re.escape(k.lower())) for k in rules.get("cyclical.industry_keywords")]
     for text in (industry, sector, name):

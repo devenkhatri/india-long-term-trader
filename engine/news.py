@@ -152,3 +152,48 @@ def _cmd(argv: list[str]) -> None:
         "input": len(items),
     }
     cli.emit({"items": out, "counts": counts}, warnings=[PARTIAL_NOTE])
+
+
+def fetch(query: str, days: int = 30, limit: int = 15) -> list[dict]:
+    """Recent headlines from Google News RSS (India edition). Raises on network trouble."""
+    import httpx
+    from datetime import datetime, timedelta, timezone
+    from email.utils import parsedate_to_datetime
+    from xml.etree import ElementTree
+    r = httpx.get("https://news.google.com/rss/search",
+                  params={"q": f"{query} when:{days}d", "hl": "en-IN", "gl": "IN", "ceid": "IN:en"},
+                  timeout=15, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
+    r.raise_for_status()
+    items = []
+    for el in ElementTree.fromstring(r.content).iter("item"):
+        try:
+            when = parsedate_to_datetime(el.findtext("pubDate")).astimezone(timezone.utc)
+        except (TypeError, ValueError):
+            continue
+        if when < datetime.now(timezone.utc) - timedelta(days=days):
+            continue
+        src = el.find("source")
+        items.append({"date": when.date().isoformat(), "source": src.text if src is not None else "Google News",
+                      "title": (el.findtext("title") or "").strip(), "summary": "", "url": el.findtext("link") or "",
+                      "kind": "news"})
+        if len(items) >= limit:
+            break
+    return items
+
+
+def check(query: str, days: int = 30) -> dict:
+    """Fetch and classify. Returns {items, red_flags, checked}; checked is False when the fetch failed."""
+    try:
+        out = classify(fetch(query, days))
+    except Exception as e:
+        return {"items": [], "red_flags": [], "checked": False, "error": str(e)}
+    return {"items": out, "red_flags": [i for i in out if i.get("label") == "Red flag"], "checked": True}
+
+
+@cli.command("news")
+def _news_cmd(argv: list[str]) -> None:
+    if not argv:
+        cli.fail("usage: news <company name or symbol>")
+    out = check(" ".join(argv))
+    cli.emit(out, sources=[{"name": "Google News RSS", "url": "https://news.google.com", "as_of": None}],
+             warnings=[PARTIAL_NOTE] + ([f"news fetch failed: {out['error']}"] if not out["checked"] else []))

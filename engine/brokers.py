@@ -28,7 +28,7 @@ def _confirm(verb: str, name: str, reader) -> None:
     orders._take_owner_prompt(rx, datetime.now(timezone.utc) - CONFIRM_MAX_AGE, reader,
                               f'exactly "yes, {verb} {name}"')
 
-# Known brokers (spec section 5). Informational: used by the broker-onboard skill.
+# Known brokers (spec section 5). Informational: used by the setup skill.
 KNOWN = {
     "kite": {"url": "https://mcp.kite.trade/mcp", "capabilities": ["read"],
              "note": "hosted, read only; orders need self-hosting zerodha/kite-mcp-server (docs/zerodha-self-host.md)"},

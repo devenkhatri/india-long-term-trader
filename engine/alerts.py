@@ -30,9 +30,9 @@ def _dma200(symbol: str) -> tuple[float, float | None]:
 
 
 def _latest_eps(symbol: str) -> float | None:
-    """TTM EPS from the last four quarters if present, else latest annual EPS. Raises FileNotFoundError without export."""
-    from engine import screener_import
-    d = screener_import.load(symbol)
+    """TTM EPS from the last four quarters if present, else latest annual EPS. Raises when Yahoo has no data."""
+    from engine import yahoo
+    d = yahoo.load(symbol)
     q = [x.get("eps") for x in (d.get("quarters") or [])][-4:]
     if len(q) == 4 and all(v is not None for v in q):
         return float(sum(q))
@@ -82,8 +82,8 @@ def _evaluate(item: dict) -> tuple[str, dict]:
         if t == "pe_below":
             try:
                 eps = _latest_eps(sym)
-            except FileNotFoundError:
-                return "cannot_evaluate", {"reason": "no Screener export for EPS"}
+            except Exception:
+                return "cannot_evaluate", {"reason": "EPS unavailable from Yahoo"}
             if not eps or eps <= 0:
                 return "cannot_evaluate", {"reason": "EPS missing or not positive"}
             p = _last_close(sym)

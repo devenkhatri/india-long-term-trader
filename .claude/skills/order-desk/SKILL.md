@@ -1,16 +1,16 @@
 ---
 name: order-desk
-description: Use when an order list needs to be placed or simulated, when the owner says "place these orders", "buy it", "sell it", "go live" or "switch to paper", or when stock-check, budget-planner or portfolio-review hands over BUY/SELL lines.
+description: Use when an order list needs to be placed or simulated, when the owner says "place these orders", "buy it", "sell it", "go live" or "switch to paper", or when check, plan or portfolio hands over BUY/SELL lines.
 ---
 
 # Order desk
 
 ## When to use
-- Another skill (stock-check, budget-planner, portfolio-review) hands over order lines, or the owner asks to buy or sell something.
+- Another skill (check, plan, portfolio) hands over order lines, or the owner asks to buy or sell something.
 - The owner asks to switch between paper and live mode.
 
 ## Steps
-1. Collect the lines: `side` (BUY/SELL), `symbol`, `qty` (whole number) and `price` (last price). Sells only come from portfolio-review or an explicit owner request, never unprompted. Ask which broker to use if more than one can place orders; for sells default to the broker that holds the stock. If the broker cannot place orders, or the order is for a mutual fund or an Upstox account, give exact manual steps for the broker app and stop.
+1. Collect the lines: `side` (BUY/SELL), `symbol`, `qty` (whole number) and `price` (last price). Sells only come from portfolio or an explicit owner request, never unprompted. Ask which broker to use if more than one can place orders; for sells default to the broker that holds the stock. If the broker cannot place orders, or the order is for a mutual fund or an Upstox account, give exact manual steps for the broker app and stop.
 2. Write the lines to `data/tmp/order-lines.json` (a JSON list of `{side, symbol, qty, price}`) and propose, from the project root:
    ```bash
    uv run python -m engine order-propose --lines data/tmp/order-lines.json --broker BROKER_NAME
@@ -31,7 +31,7 @@ description: Use when an order list needs to be placed or simulated, when the ow
    If `stale` is true, the approval is cancelled. Tell the owner the price moved more than 1%, propose again with the new prices and ask again.
 7. Paper mode: `uv run python -m engine order-paper-fill --id PROPOSAL_ID` and show the simulated fills, tagged paper.
    Live mode: place each line, one by one, with the broker's order tool, exactly as approved (same symbol, side, quantity, LIMIT type, limit price, product CNC, regular variety). The hook uses up each approved line the moment it allows a call (one approval = one broker call). After each broker response, save it to `data/tmp/response.json` and run `uv run python -m engine order-record --id PROPOSAL_ID --line LINE_INDEX --response-file data/tmp/response.json`, then report the result. If the hook blocks a call, report the reason; never retry with changed fields. If a broker call errors, do not retry it: the hook will block with "already used". Tell the owner and ask them to approve again (start from step 2).
-8. After a filled BUY (paper or live), offer once to record a thesis with thesis-journal: why you bought, what would make it wrong, expected years, at the fill price. Skippable: if the owner says no or ignores it, drop it. Do not offer after sells (offer to close the open thesis instead, via thesis-journal).
+8. After a filled BUY (paper or live), offer once to record a thesis with `thesis-add` (see the portfolio skill): why you bought, what would make it wrong, expected years, at the fill price. Skippable: if the owner says no or ignores it, drop it. Do not offer after sells (offer to close the open thesis instead, via `thesis-close`).
 9. Switching mode: to go live, ask the owner to type, as their entire message, `yes, switch to live`, wait for it, then run `uv run python -m engine order-mode live` (the message must be less than 2 minutes old and unused). Switching back to paper needs no confirmation: `uv run python -m engine order-mode paper`. **Any mode change cancels every open approval** (an approval given in paper mode can never place a live order): propose and approve again afterwards. Each proposal records the mode it was created in; if the mode changed after the list was shown, `order-approve` refuses with "mode changed since this list was shown". Tell the owner "mode changed since this list was shown — I'll show it again", then start again from step 2 with a new proposal and a fresh table and banner.
 
 ## Output

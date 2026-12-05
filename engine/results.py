@@ -1,16 +1,13 @@
-"""Results analyst built on Screener quarterly data (no NSE/XBRL).
+"""Results analyst built on Yahoo quarterly data (no NSE/XBRL).
 
-Source: screener_import.load(symbol)["quarters"], oldest to newest, Rs crore. An optional newer quarter
+Source: yahoo.load(symbol)["quarters"], oldest to newest, Rs crore. An optional newer quarter
 (read by the skill from the company's press release) can be appended or can replace the same period.
 Ratio metrics (ebitda_margin_pct, tax_rate_pct) report yoy_pct/qoq_pct as percentage-point differences
 (change_unit "pp"); all others as percent change (change_unit "pct").
 """
-import json
-from pathlib import Path
+from engine import cli, rules, yahoo
 
-from engine import cli, rules, screener_import
-
-BASIS = "Screener export, consolidated where available"
+BASIS = "Yahoo Finance quarterly results"
 NONFIN = ["sales", "operating_profit", "ebitda_margin_pct", "other_income", "depreciation",
           "interest", "pbt", "tax_rate_pct", "net_profit", "eps"]
 FIN = ["interest_earned", "interest_expended", "nii", "operating_profit", "pbt", "net_profit", "eps"]
@@ -100,11 +97,11 @@ def _verdict(qs: list[dict], flags: list[str]) -> str:
 
 
 def analyse(symbol: str, latest_quarter: dict | None = None, audit_modified: bool | None = None,
-            *, loader=screener_import.load) -> dict:
+            *, loader=yahoo.load) -> dict:
     d = loader(symbol)
     fin = bool(d.get("is_financial"))
     qs = [dict(x) for x in d["quarters"]]
-    notes = [f"from Screener export dated {d.get('file_date')}"]
+    notes = [f"from Yahoo Finance, fetched {d.get('fetched')}"]
     if latest_quarter:
         per = latest_quarter.get("period")
         if not per:
@@ -131,12 +128,10 @@ def analyse(symbol: str, latest_quarter: dict | None = None, audit_modified: boo
                       "change_unit": "pp" if ratio else "pct"}
     flags = _flags(qs, fin)
     if fin:
-        notes.append("GNPA and provisions are not in the export; check them in the results release")
-    notes.append("exceptional items are not in the export, so that check was skipped")
+        notes.append("GNPA and provisions are not in the data; check them in the results release")
+    notes.append("exceptional items are not in the data, so that check was skipped")
     if n < 5:
         notes.append("fewer than 5 quarters: year-on-year figures unavailable")
-    if audit_modified is None:
-        notes.append("audit opinion not checked")
     return {"verdict": _verdict(qs, flags), "period": qs[-1]["period"], "basis": BASIS,
             "metrics": metrics, "trend_8q": {m: v[-8:] for m, v in series.items()},
             "flags": flags, "audit_modified": audit_modified,
@@ -145,47 +140,15 @@ def analyse(symbol: str, latest_quarter: dict | None = None, audit_modified: boo
 
 @cli.command("results")
 def _cmd(argv: list[str]) -> None:
-    usage = "usage: results <name or symbol> [--latest-quarter-file F] [--audit-modified yes|no]"
-    words, lq_file, audit, i = [], None, None, 0
-    while i < len(argv):
-        a = argv[i]
-        if a in ("--latest-quarter-file", "--audit-modified"):
-            if i + 1 >= len(argv):
-                cli.fail(usage)
-            if a == "--latest-quarter-file":
-                lq_file = argv[i + 1]
-            else:
-                v = argv[i + 1].lower()
-                if v not in ("yes", "no"):
-                    cli.fail(usage)
-                audit = v == "yes"
-            i += 2
-        else:
-            words.append(a)
-            i += 1
-    if not words:
-        cli.fail(usage)
-    lq = None
-    if lq_file:
-        try:
-            lq = json.loads(Path(lq_file).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            cli.fail(f"cannot read latest quarter file {lq_file}: {e}")
-        if not isinstance(lq, dict):
-            cli.fail("latest quarter file must hold one JSON object")
+    if not argv:
+        cli.fail("usage: results <name or symbol>")
     from engine import symbols
-    r = symbols.resolve(" ".join(words))
+    r = symbols.resolve(" ".join(argv))
     if r["status"] != "ok":
-        cli.fail(f"could not resolve '{' '.join(words)}' ({r['status']}): {r.get('candidates')}")
-    sym = r["symbol"]
+        cli.fail(f"could not resolve '{' '.join(argv)}' ({r['status']}): {r.get('candidates')}")
     try:
-        out = analyse(sym, lq, audit)
-    except (FileNotFoundError, ValueError) as e:
+        out = analyse(r["symbol"])
+    except Exception as e:
         cli.fail(str(e))
-    st = screener_import.status(sym)
-    warns = []
-    if st.get("stale"):
-        warns.append(f"Screener file is older than {rules.get('screener.stale_days')} days "
-                     f"({st['file_date']}); newer results may exist")
-    cli.emit(out, sources=[{"name": "Screener.in export (owner file)", "url": "", "as_of": st.get("file_date")}],
-             warnings=warns)
+        return
+    cli.emit(out, sources=[{"name": BASIS, "url": "https://finance.yahoo.com", "as_of": out["period"]}])

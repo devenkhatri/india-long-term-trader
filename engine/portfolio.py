@@ -15,22 +15,16 @@ DISCLAIMER = "Personal research tool, not SEBI-registered advice."
 
 
 def _default_check(symbol: str) -> dict:
-    """stock_check facts for one holding, using any news/results/smart files the skill left in data/tmp."""
-    from engine import screener_import, stock_check
-    tmp = store.data_dir() / "tmp"
-    kw = {}
-    for key, name in (("news_file", f"news-{symbol}.json"), ("latest_quarter_file", f"latest-q-{symbol}.json"),
-                      ("smart_file", f"smart-{symbol}.json")):
-        if (tmp / name).exists():
-            kw[key] = str(tmp / name)
-    out = stock_check.run(symbol, deps={"log": lambda *a, **k: None}, **kw)
-    if out.get("status") != "ok" and out.get("status") != "needs_export":
+    """stock_check facts for one holding."""
+    from engine import stock_check, yahoo
+    out = stock_check.run(symbol, deps={"log": lambda *a, **k: None})
+    if out.get("status") != "ok":
         raise ValueError(f"could not check {symbol}: {out.get('status')}")
     chk = {"price": out.get("price"), "trend": out.get("trend"), "quality": out.get("quality") or {"pass": None},
            "news": out.get("news") or {"items": [], "red_flags": []}, "results": out.get("results"),
            "smart_money": out.get("smart_money"), "missing": list(out.get("missing", []))}
     try:
-        f = screener_import.load(symbol)
+        f = yahoo.load(symbol)
         chk["industry"], chk["market_cap_cr"] = f.get("industry"), f.get("market_cap_cr")
     except Exception:
         pass
@@ -287,7 +281,7 @@ def review(holdings: list[dict], *, deps: dict | None = None, tradebook: list[di
                 "limit_pct": lim * 100 if lim is not None else None, "band": (prof or {}).get("band"),
                 "over_limit": share > lim * 100 if lim is not None else None}
     if prof is None:
-        warnings.append("no investor profile: small-cap limit not checked, run investor-profile")
+        warnings.append("no investor profile: small-cap limit not checked, run the setup skill")
 
     # harvest: long-term gains only, within the remaining exemption
     exits = {h["symbol"] for h in out_h if h["call"] == "Exit"}

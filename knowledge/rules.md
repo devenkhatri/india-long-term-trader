@@ -3,7 +3,7 @@
 All numbers the engine uses live in the single yaml block at the bottom. Code reads them with `engine.rules.get("dotted.key")`. Change a number here and every command follows. Sections below explain why each group exists. Background and citations are in `indian-long-term-investing-research.md` and `docs/design/2026-12-05-investing-skills-design.md`.
 
 ## Quality
-Long-term compounders earn high returns on capital year after year without leaning on debt. The ROCE test asks for at least 15% in 7 of the last 10 years, the pattern popularised by Indian quality-investing screens (Marcellus "consistent compounders", Screener community filters). Debt/equity at or below 1.0, and cash conversion (operating cash flow / PAT) of at least 70%, catch profits that are not turning into cash. Promoter pledging above 10% of holding is treated as a governance risk. Banks, NBFCs and insurers use a separate rule set.
+Long-term compounders earn high returns on capital year after year without leaning on debt. The ROCE test asks for at least 15% in 3 of the last 4 years (Yahoo Finance only supplies 4 annual years, so this is a shorter test than the classic 7-of-10 used by Indian quality-investing screens). Debt/equity at or below 1.0, and cash conversion (operating cash flow / PAT) of at least 70%, catch profits that are not turning into cash. Promoter pledging above 10% of holding is treated as a governance risk. Banks, NBFCs and insurers use a separate rule set.
 
 ## Valuation
 Valuation is the ratio of current PE to the stock's own 10-year median PE. Below 0.8 is cheap, below 1.2 fair, below 1.5 expensive, above that very expensive. These bands are the designer's call, not a published standard.
@@ -40,12 +40,10 @@ Stressed: Nifty below its 200-day average and (India VIX above 20 or more than 1
 Cautious when India VIX is above 20, Nifty is more than 10% below its high, or Nifty PE is more than 1.1 times its median.
 
 ```yaml
-screener:
-  stale_days: 30
 quality:
   roce_min: 15
-  roce_years_required: 7
-  roce_years_window: 10
+  roce_years_required: 3
+  roce_years_window: 4
   debt_equity_max: 1.0
   cash_conversion_min: 0.70
   pledge_max_pct: 10
@@ -79,7 +77,7 @@ cyclical:
   industry_exact:
     - Chemicals
   # Word-prefix keywords matched case-insensitively against the yfinance industry, sector and the
-  # Screener company name (e.g. "refin" matches "Oil & Gas Refining & Marketing").
+  # company name (e.g. "refin" matches "Oil & Gas Refining & Marketing").
   industry_keywords:
     - steel
     - iron

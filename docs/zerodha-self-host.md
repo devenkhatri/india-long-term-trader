@@ -37,7 +37,7 @@ In this chat, run (with the `!` prefix) the command with the local URL from step
 ! claude mcp add --transport http kite <local-url>
 ```
 
-Then run `/mcp` if it asks you to authenticate. Then ask Claude to continue the broker-onboard skill: it verifies a read call, shows you the read/order tool split and registers the broker with the `place_equity_order` capability.
+Then run `/mcp` if it asks you to authenticate. Then ask Claude to continue the setup skill: it verifies a read call, shows you the read/order tool split and registers the broker with the `place_equity_order` capability.
 
 ## 5. Daily login
 Kite access tokens expire every day (around 6 AM). Each trading day, before using Claude with Zerodha, complete the Kite login flow the server offers (usually through its login tool, which gives you a link to open and sign in). If calls fail with a token or session error, log in again.

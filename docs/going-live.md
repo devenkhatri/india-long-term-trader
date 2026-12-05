@@ -3,12 +3,11 @@
 This tool starts in paper mode (nothing is sent to a broker). Switching to live and placing the first real order are your own actions. Claude will not do either on its own. Personal research tool, not SEBI-registered advice.
 
 ## 1. Review your paper history
-- `uv run python -m engine track-record` shows how past verdicts and paper trades performed.
 - Open `data/orders.jsonl` and read the paper proposals, approvals and fills. Check the amounts, limit prices and symbols look like what you intended.
 - Only go on if you are happy with how the flow behaved.
 
 ## 2. Connect an order-capable broker
-- Use the broker-onboard skill. Groww and Dhan (hosted) can place equity orders. Zerodha needs self-hosting: see `docs/zerodha-self-host.md`. Upstox and hosted Kite are read only.
+- Use the setup skill. Groww and Dhan (hosted) can place equity orders. Zerodha needs self-hosting: see `docs/zerodha-self-host.md`. Upstox and hosted Kite are read only.
 - Run `uv run python -m engine broker-list`. Your broker must show `place_equity_order` in its capabilities and list its order tool names under `order_tools`. If `order_tools` is empty or wrong, redo onboarding before going further.
 
 ## 3. Optional extra protection (your decision, not added for you)

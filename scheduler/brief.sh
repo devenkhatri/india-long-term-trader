@@ -11,7 +11,7 @@ UV=$(command -v uv || true)
 [ -n "$UV" ] || UV="$HOME/.local/bin/uv"
 # Read-only engine commands only (no order-mode, broker-*, profile-save, holdings-import, watch-remove, ...).
 ALLOWED="WebSearch,WebFetch,Read"
-for c in market-pulse news-classify smart-money smart-scan alerts-unseen events watch-list broker-list thesis-list track-record stock-check results fundamentals; do
+for c in market-pulse news alerts-run alerts-unseen watch-list broker-list thesis-list stock-check results fundamentals; do
   ALLOWED="$ALLOWED,Bash(uv run python -m engine $c),Bash(uv run python -m engine $c *)"
 done
 DISALLOWED="mcp__*,Write,Edit,MultiEdit,NotebookEdit"

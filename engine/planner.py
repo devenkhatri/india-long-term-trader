@@ -213,7 +213,6 @@ def candidates(universe: str, band: str, exclusions: list[str], *, constituents:
 
 SME_SUFFIXES = ("-SM", "-ST")
 STAGE1_TOP = 10
-MAX_EXPORT_HINTS = 4
 _YF_FIELDS = ("returnOnEquity", "debtToEquity", "trailingPE", "marketCap", "sector", "currentPrice",
               "regularMarketPrice")
 YF_MIN_INTERVAL = 0.5  # seconds between requests: at most about 2 per second
@@ -334,15 +333,13 @@ def plan_candidates(universe_name: str, band: str, exclusions: list[str], *, mem
                     metrics_lookup: Callable[[str], dict] | None = None,
                     fetch_fundamentals: Callable[[str], dict] | None = None,
                     traction: dict[str, str] | None = None) -> dict:
-    """Stage 1 (yfinance screen) then stage 2 (Screener exports through candidates()) on the finalists.
+    """Stage 1 (quick yfinance screen) then stage 2 (full Yahoo fundamentals through candidates()) on the finalists.
 
-    Finalists with a Screener export get the full quality and valuation check (stage 2). The rest stay in
-    the list with needs_export true and confidence low; exports_to_raise_confidence names up to four of
-    them to export from Screener.
+    A finalist whose fundamentals cannot be fetched stays in the list with confidence low and a warning.
     """
     if fetch_fundamentals is None:
-        from engine import screener_import
-        fetch_fundamentals = screener_import.load
+        from engine import yahoo
+        fetch_fundamentals = yahoo.load
     s1 = screen_stage1(universe_name, band, exclusions, members=members, metrics_lookup=metrics_lookup)
     warnings = list(s1["warnings"])
     finalists = s1["candidates"]
@@ -351,11 +348,9 @@ def plan_candidates(universe_name: str, band: str, exclusions: list[str], *, mem
     for c in finalists:
         try:
             loaded[c["symbol"]] = fetch_fundamentals(c["symbol"])
-        except FileNotFoundError:
-            missing.append(c)
         except Exception as e:
             missing.append(c)
-            warnings.append(f"{c['symbol']}: Screener export unreadable ({e})")
+            warnings.append(f"{c['symbol']}: fundamentals unavailable ({e})")
     stage2: list[dict] = []
     if loaded:
         res = candidates(universe_name, band, exclusions, constituents=list(loaded),
@@ -365,7 +360,6 @@ def plan_candidates(universe_name: str, band: str, exclusions: list[str], *, mem
         for c in res["candidates"]:
             c["stage"] = 2
             c["confidence"] = c.get("quality_confidence") or "medium"
-            c["needs_export"] = False
             for k in ("price", "roe_pct", "pe", "debt_equity", "sector", "market_cap"):
                 if c.get(k) is None:
                     c[k] = s1_by_sym[c["symbol"]].get(k)
@@ -373,13 +367,11 @@ def plan_candidates(universe_name: str, band: str, exclusions: list[str], *, mem
         kept = {c["symbol"] for c in stage2}
         for sym in loaded:
             if sym not in kept:
-                warnings.append(f"{sym}: dropped after the Screener check (failed quality or the band's "
+                warnings.append(f"{sym}: dropped after the full check (failed quality or the band's "
                                 "valuation limit)")
     for c in missing:
-        c["needs_export"] = True
         c["confidence"] = "low"
     return {"candidates": stage2 + missing, "warnings": warnings,
-            "exports_to_raise_confidence": [c["symbol"] for c in missing][:MAX_EXPORT_HINTS],
             "universe_stale": universe.stale() if members is None else False}
 
 
@@ -417,7 +409,7 @@ def _plan(argv: list[str]) -> None:
         prof = profile.load()
         if band is None:
             if prof is None:
-                cli.fail("no saved profile: run investor-profile or pass --band")
+                cli.fail("no saved profile: run the setup skill or pass --band")
             band = prof["band"]
         h = float(horizon) if horizon is not None else (prof or {}).get("horizon_years")
         result = plan(amount, mode, band, cands, holdings, mood, h)
@@ -442,7 +434,7 @@ def _plan_candidates(argv: list[str]) -> None:
         if band is None:
             band = (prof or {}).get("band")
             if band is None:
-                cli.fail("no saved profile: run investor-profile or pass --band")
+                cli.fail("no saved profile: run the setup skill or pass --band")
         exclusions = [e for e in (excl.split(",") if excl is not None else (prof or {}).get("exclusions") or [])
                       if e.strip()]
         result = plan_candidates(uni, band, exclusions,
