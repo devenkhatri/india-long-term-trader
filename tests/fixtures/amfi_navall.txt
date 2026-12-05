@@ -1,0 +1,37 @@
+Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
+
+Open Ended Schemes(Equity Scheme - Other ETFs)
+
+Nippon India Mutual Fund
+
+140088;INF204KB14I2;-;Nippon India ETF Nifty 50 BeES;268.1234;04-Dec-2026
+
+Open Ended Schemes(Equity Scheme - Large Cap Fund)
+
+Axis Mutual Fund
+
+120465;INF846K01DP8;-;Axis Bluechip Fund - Regular Plan - Growth;62.1100;04-Dec-2026
+120466;INF846K01EW2;-;Axis Bluechip Fund - Direct Plan - Growth;75.4300;04-Dec-2026
+120467;INF846K01DQ6;INF846K01DR4;Axis Bluechip Fund - Regular Plan - IDCW;28.0100;04-Dec-2026
+120468;INF846K01EX0;INF846K01EY8;Axis Bluechip Fund - Direct Plan - IDCW;40.5500;04-Dec-2026
+
+Open Ended Schemes(Other Scheme - Index Funds)
+
+UTI Mutual Fund
+
+120716;INF789F01XA1;-;UTI Nifty 50 Index Fund - Regular Plan - Growth Option;142.3300;04-Dec-2026
+120717;INF789F01XB9;-;UTI Nifty 50 Index Fund - Direct Plan - Growth Option;155.8800;04-Dec-2026
+120718;INF789F01XC7;-;UTI Nifty Next 50 Index Fund - Direct Plan - Growth Option;17.2200;04-Dec-2026
+
+HDFC Mutual Fund
+
+119063;INF179KB1HP1;-;HDFC Index Fund - Nifty 50 Plan - Direct Plan;215.4400;04-Dec-2026
+119064;INF179KB1HQ9;-;HDFC Index Fund - Nifty 50 Plan;205.1000;04-Dec-2026
+
+Open Ended Schemes(Equity Scheme - Sectoral/ Thematic)
+
+Example Mutual Fund
+
+130001;INF000000001;-;Example Defence Fund - Regular Plan - Growth;11.2000;04-Dec-2026
+130002;INF000000002;-;Example Defence Fund - Direct Plan - Growth;11.5000;04-Dec-2026
+130003;INF000000003;-;Example Defence Fund - Direct Plan - IDCW;11.5000;04-Dec-2026

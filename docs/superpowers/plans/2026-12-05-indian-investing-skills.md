@@ -386,3 +386,39 @@ Phase 2 is done when the owner can connect brokers, ask "Review my holdings, any
 
 - Spec coverage: skills 7.1–7.17 map to Tasks 17, 9, 10, 11, 12, 19, 13, 14, 15, 21, 16, 23, 20, 22, 25, 26, 27; paper/live (16, 28); cyclical and peers (7, 13); ETF checks (14); disclaimer, sources, word limits (Global Constraints); broker table (18); SME rule (3, 13, 19).
 - Designer's calls added in this plan (owner to check): valuation band ratios 0.8/1.2/1.5; allocation table per risk band; market mood rules; results verdict rule; smart-money weights and ±0.05% thresholds; fund verdict rule; alerts at 16:15 IST.
+
+---
+
+# AMENDMENT A (5 Dec 2026): Official data channels only (owner decision)
+
+NSE's website, JSON API, RSS feeds and archive server all refuse automated requests from the owner's machine (403 or connection reset). Getting past that protection was blocked by Claude Code's permission check, and the owner chose official channels instead. These tasks replace or change the plan above. `engine/nse_client.py` stays in the repo but no live path uses it.
+
+**Sources now:**
+- **Stock list and SME flag:** Zerodha's public instrument list `https://api.kite.trade/instruments/NSE` (columns `tradingsymbol,name,instrument_type,segment,exchange`; SME symbols end in `-SM` or `-ST`; indices have segment `INDICES`). Verified reachable 5 Dec 2026.
+- **Prices:** broker MCP when connected, else yfinance (unchanged).
+- **Company financials, quarterly results, shareholding:** Excel files the owner exports from their own Screener.in account into `data/screener/<SYMBOL>.xlsx`. Stock screening for the planner uses a Screener screen exported to `data/screener/screen_<name>.xlsx`.
+- **Announcements, headlines, insider and bulk/block deals, results press releases, concall transcripts, events:** WebSearch and WebFetch of financial media and company investor-relations pages, done by Claude in the skills. The output always says coverage is partial.
+
+### Task A1 (replaces the NSE download in Task 2/3 R4): Kite instrument list for symbols
+- Modify `engine/symbols.py` to load the list from the Kite instruments CSV (cached daily in `data/cache/`, fallback to newest cache with a dated warning). Keep `resolve()` signature and results. `sme` true when tradingsymbol ends `-SM`/`-ST`; exclude segment `INDICES` from stock matches; the yfinance ticker is the tradingsymbol without suffix plus `.NS`.
+- Tests: update fixtures to Kite CSV format; keep all existing resolve tests; add `test_kite_sme_suffix_flagged`, `test_indices_not_matched_as_stocks`, `test_fallback_to_cached_list_with_warning`.
+
+### Task A2 (replaces Task 4): Screener export importer
+- Create `engine/screener_import.py`: `load(symbol) -> dict` reads `data/screener/<SYMBOL>.xlsx` (Screener "Export to Excel" workbook; the "Data Sheet" tab holds Profit & Loss, Quarters, Balance Sheet, Cash Flow and Price sections) and returns the fundamentals dict contract plus `quarters` (list of the last up to 10 quarters with sales, expenses, operating_profit, other_income, depreciation, interest, pbt, tax, net_profit, eps) and `file_date`. `status(symbol) -> {"exists", "file_date", "stale": bool}` with stale when older than 30 days. `load_screen(name) -> list[dict]`.
+- Fixtures: real exports supplied by the owner (one non-financial, one bank, one screen). Parsing must be by row labels, not fixed cell positions.
+- Tests: `test_load_nonfin_contract_keys`, `test_load_bank_is_financial`, `test_quarters_ten_rows`, `test_missing_file_status`, `test_stale_after_30_days`, `test_screen_rows`.
+- Skills that need fundamentals tell the owner exactly which file to export when it is missing or stale, then continue with what is available, labelled.
+
+### Task A3 (replaces Task 10): news-check via web
+- `engine/news.py` keeps `classify()` (same labels, severity, route) working on items from any source; drop `announcements()`. SKILL.md: WebSearch the last 90 days for announcements and orders (rating changes, auditor changes, SEBI orders, pledges, deals) and last 30 days of headlines from the listed outlets; Claude builds the items list, runs the CLI to classify, and states "coverage is partial: from media and company sources, not NSE's filing feed".
+
+### Task A4 (replaces Task 11): results-analyst from Screener quarters
+- `results.analyse(symbol)` uses `screener_import.load()["quarters"]` for YoY, QoQ, 8-quarter trend and the same quality flags and verdict rule. If the export predates the latest results (WebSearch finds a newer results date), the skill WebFetches the company's results press release and passes the newest quarter's numbers in via `--latest-quarter-file`. `audit_modified` comes from WebSearch for "qualified opinion"/"emphasis of matter" in the results coverage; when not checked, it is `None` and the output says so.
+
+### Task A5 (changes Task 12 and 14): stock-check and planner wiring
+- stock-check uses `screener_import.load()` for fundamentals and peers (peers from Screener's industry field among the owner's exported files, plus a WebSearch peer list when fewer than 3 exports exist).
+- `planner.candidates()` gets its universe and fundamentals from `screener_import.load_screen(name)`; SKILL.md tells the owner which Screener screen to run and export (query given in `knowledge/rules.md`: ROCE > 15 for 10 years average, debt/equity < 1, market cap > ₹5,000 crore).
+
+### Phase 2/3 effects
+- smart-money (Task 18): insider trades and bulk/block deals come from WebSearch of media and data sites; shareholding changes from the Screener export when present. Traction labels carry a "partial data" note.
+- events-calendar (Task 25) and concall-analyst (Task 24): WebSearch/WebFetch of company IR pages and media.
