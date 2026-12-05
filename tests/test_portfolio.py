@@ -218,3 +218,18 @@ def test_mutual_funds_counted_but_not_stock_checked():
     mf = call_of(out, "AXIS FUND")
     assert mf["call"] == "Hold" and any("fund-check" in r for r in mf["reasons"])
     assert out["total_value"] == 6000 + 1000
+
+
+def test_portfolio_review_logs_each_call():
+    hs, ch = spread()
+    ch["S0"] = good(trend="weak")
+    hs.append(H("FUND1", 10, 50.0, kind="mf", last=60.0))
+    out = run(hs, ch)
+    rows = store.read_jsonl("verdicts.jsonl")
+    assert {r["kind"] for r in rows} == {"portfolio"}
+    got = {r["symbol"]: r for r in rows}
+    assert set(got) == {f"S{i}" for i in range(8)}  # equities only; mf not assessed here
+    for h in out["holdings"]:
+        if h["kind"] == "equity":
+            assert got[h["symbol"]]["verdict"] == h["call"] and got[h["symbol"]]["price"] == h["last_price"]
+    assert got["S0"]["verdict"] == "Watch"

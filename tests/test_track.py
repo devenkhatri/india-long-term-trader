@@ -144,3 +144,16 @@ def test_cli_track_record(monkeypatch, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and "stock:Buy now" in out["data"]["verdicts"]["groups"]
     assert "orders" in out["data"] and "miscalibration" in out["data"]
+
+
+def test_track_scores_logged_fund_and_portfolio():
+    from engine import verdicts
+    verdicts.log("fund", "Some Fund", "Good core fund", 100.0, {"scheme_code": "999"})
+    verdicts.log("portfolio", "ABC", "Hold", 100.0, {})
+    rows = [dict(r, date="2026-01-01") for r in store.read_jsonl("verdicts.jsonl")]
+    hist = _hist({"^NSEI": _flat_nifty(), "ABC": _series("2025-12-01", 400, 100.0, 120.0)})
+    nav = lambda code: _series("2025-12-01", 400, 100.0, 130.0)
+    perf = track.performance(rows, history=hist, nav=nav, today=TODAY)
+    assert not perf["not_scored"]
+    assert perf["groups"]["fund:Good core fund"]["horizons"]["91"]["n"] == 1
+    assert perf["groups"]["portfolio:Hold"]["horizons"]["91"]["n"] == 1

@@ -6,7 +6,7 @@ import httpx
 import numpy as np
 import pandas as pd
 
-from engine import cli, rules
+from engine import cli, rules, verdicts as verdict_log
 
 NAVALL_URL = "https://www.amfiindia.com/spages/NAVAll.txt"
 MFAPI_URL = "https://api.mfapi.in/mf/{code}"
@@ -145,7 +145,7 @@ def metrics(code: str, benchmark: pd.Series | None, *, nav: pd.Series | None = N
     m: dict = {"code": code, "name": name, "plan": _plan(name) if name else None,
                "is_index": is_index, "is_sector": is_sector,
                "history_years": round((s.index[-1] - s.index[0]).days / 365.25, 1),
-               "nav_date": s.index[-1].date().isoformat(),
+               "nav_date": s.index[-1].date().isoformat(), "nav": float(s.iloc[-1]),
                "cagr_3y": cagr(s, 3), "cagr_5y": cagr(s, 5), "cagr_10y": cagr(s, 10),
                "expense_ratio": expense_ratio, "aum": aum_cr, "category_quartile": category_quartile,
                "rolling_3y_beat_pct": None, "tracking_error": None}
@@ -288,6 +288,10 @@ def _fund_check(argv: list[str]) -> None:
     if c["plan"] == "regular":
         warns.append("regular plan: a direct plan of the same scheme has lower cost")
     v = verdict(m)
+    try:
+        verdict_log.log("fund", c["name"], v, m["nav"], {"scheme_code": c["code"], "plan": m.get("plan")})
+    except Exception as e:  # logging must never block the verdict
+        warns.append(f"verdict not logged: {e}")
     cli.emit({"fund": c, "metrics": m, "verdict": v}, sources=src, warnings=warns)
 
 

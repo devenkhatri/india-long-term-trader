@@ -155,3 +155,18 @@ def test_m13_etf_without_inav_not_clean(monkeypatch):
     assert r["poor_buy"] is None
     assert any("iNAV" in w for w in r["warnings"])
     assert funds.etf_check("NIFTYBEES", inav=99.9)["poor_buy"] is False
+
+
+def test_fund_check_logs_verdict_with_scheme_code(fake_amfi, monkeypatch, capsys):
+    from engine import store
+    monkeypatch.setattr(funds, "nav_history", lambda code: _series(0.00041))
+    monkeypatch.setattr(funds, "_fetch_mfapi", lambda code: {"data": []})
+    cli.COMMANDS["fund-check"](["120717", "--index"])
+    out = json.loads(capsys.readouterr().out)
+    rows = store.read_jsonl("verdicts.jsonl")
+    assert len(rows) == 1
+    r = rows[0]
+    assert r["kind"] == "fund" and r["verdict"] == out["data"]["verdict"]
+    assert r["extra"]["scheme_code"] == "120717"
+    assert r["price"] == pytest.approx(float(_series(0.00041).iloc[-1]))
+    assert r["symbol"] == out["data"]["fund"]["name"]

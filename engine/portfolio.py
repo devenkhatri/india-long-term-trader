@@ -8,7 +8,7 @@ import json
 import math
 from datetime import date
 
-from engine import cli, holdings as hld, profile, rules, store, tax
+from engine import cli, holdings as hld, profile, rules, store, tax, verdicts
 
 UNKNOWN_TAX = "unknown, check your broker tradebook"
 DISCLAIMER = "Personal research tool, not SEBI-registered advice."
@@ -43,7 +43,7 @@ def _default_profile() -> dict | None:
 
 
 def _default_deps() -> dict:
-    return {"check": _default_check, "profile": _default_profile, "today": date.today}
+    return {"check": _default_check, "profile": _default_profile, "today": date.today, "log": verdicts.log}
 
 
 def _pct(x: float, total: float) -> float:
@@ -260,6 +260,14 @@ def review(holdings: list[dict], *, deps: dict | None = None, tradebook: list[di
                       "confidence": "high" if not missing else "low" if biz == "unknown" else "medium"})
         if selling:
             sell_lines.append({"side": "SELL", "symbol": sym, "qty": sell_qty, "last_price": p["price"]})
+
+    log = d.get("log", verdicts.log)
+    for h in out_h:
+        if h["kind"] == "equity":
+            try:
+                log("portfolio", h["symbol"], h["call"], h["last_price"], {"confidence": h["confidence"]})
+            except Exception as e:  # logging must never block the review
+                warnings.append(f"{h['symbol']}: call not logged: {e}")
 
     # portfolio level
     concentration = [{"symbol": h["symbol"], "pct": h["position_pct"], "value": h["value"],
