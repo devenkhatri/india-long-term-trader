@@ -10,9 +10,9 @@
 # Fallback when the Python hook could not run (decided by a coarse, pure-sh name check on the
 # stdin JSON; the authoritative decision is is_order_tool() in order_gate.py, and the sh pattern
 # is a deliberate SUPERSET of it, pinned by a test):
-#   gate   : exit 2 if tool_name is order-like (verb/noun words, or listed in data/brokers.json),
-#            or the name cannot be read; exit 0 for other tools (a wrapper failure must not break
-#            read-only MCP tools).
+#   gate   : exit 2 if the name cannot be read, or the tool is registered under order_tools, or its MCP server is a
+#            broker (kite|zerodha|groww|dhan|upstox|angel, or listed in data/brokers.json) and the tool name is not
+#            on the read-only list; exit 0 for other tools (a wrapper failure must not break non-broker MCP tools).
 #   guard  : exit 2 if the raw stdin mentions protected state or a broker host or inline engine
 #            python; else exit 0.
 #   prompt : always exit 0 (exit 2 would erase the owner's message; with no recorded message
@@ -56,16 +56,34 @@ case "$kind" in
       echo "blocked (fail closed): cannot read the tool name" >&2
       exit 2
     fi
+    case "$name" in
+      mcp__*__*) ;;
+      *) exit 0 ;;
+    esac
     bare=${name#mcp__*__}
     lower=$(printf '%s' "$bare" | tr 'A-Z' 'a-z')
+    server=${name#mcp__}
+    server=${server%%__*}
     dd="${INVEST_DATA_DIR:-$root/data}"
-    if printf '%s' "$lower" | grep -Eq 'place|create|submit|modify|cancel|convert|buy|sell|exit|square|gtt|basket|execute|amend|invest|redeem|order'; then
-      echo "blocked (fail closed): order-like tool '$name' and the order gate could not run" >&2
-      exit 2
-    fi
+    # Registered order tool (any server): block.
     if [ -f "$dd/brokers.json" ] && grep -Fqi "\"$bare\"" "$dd/brokers.json"; then
       echo "blocked (fail closed): '$name' is a registered order tool and the order gate could not run" >&2
       exit 2
+    fi
+    # Broker server (known name, or listed in brokers.json): deny by default, only read-only names pass.
+    # Coarse and stricter than order_gate.is_order_tool (CamelCase read names are not recognised here).
+    broker=0
+    printf '%s' "$server" | grep -Eqi 'kite|zerodha|groww|dhan|upstox|angel' && broker=1
+    [ -f "$dd/brokers.json" ] && grep -Fqi "\"$server\"" "$dd/brokers.json" && broker=1
+    if [ "$broker" -eq 1 ]; then
+      if printf '%s' "$lower" | grep -Eq 'place|create|submit|modify|cancel|convert|buy|sell|exit|square|execute|amend|invest|redeem'; then
+        echo "blocked (fail closed): order-like broker tool '$name' and the order gate could not run" >&2
+        exit 2
+      fi
+      if ! printf '%s' "$lower" | grep -Eq '^(get|list|fetch|search)_|quote|ltp|ohlc|historical|holdings|positions|margins|profile|instruments|login|session|status'; then
+        echo "blocked (fail closed): broker tool '$name' is not on the read-only list and the order gate could not run" >&2
+        exit 2
+      fi
     fi
     exit 0 ;;
 esac

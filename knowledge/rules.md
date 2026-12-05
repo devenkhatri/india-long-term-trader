@@ -164,6 +164,26 @@ orders:
   reapprove_move: 0.01
   second_confirm_above: 200000
   approval_ttl_minutes: 15
+  # Read-only broker tool names (regexes on the snake_case tool name). Any other tool of a broker MCP server is
+  # treated as order-capable. Names containing a write verb never pass. Keep equal to READ_TOOL_PATTERNS in
+  # engine/hooks/order_gate.py (a test checks). Add one-off tools under `read_tools` in data/brokers.json.
+  read_tool_patterns:
+    - '^get_'
+    - '^list_'
+    - '^fetch_'
+    - '^search_'
+    - 'quote'
+    - 'ltp'
+    - 'ohlc'
+    - 'historical'
+    - 'holdings'
+    - 'positions'
+    - 'margins'
+    - 'profile'
+    - 'instruments'
+    - 'login'
+    - 'session'
+    - 'status'
 funds:
   etf_premium_max: 0.005
   etf_min_traded_value_cr: 1
@@ -217,15 +237,16 @@ news:
     - '\bforensic (audit|investigation|probe)\b'
     - '(?<!anti-)(?<!anti )\bfraud\w*'
     - '\b(fund|funds)\b.{0,15}\bdiver\w+|\bdiver\w+ (of|in) (the )?(company )?funds?\b|\bdivert\w*\b.{0,30}\bfunds?\b|\bsiphon\w*|\bforg(ed|ery|eries)\b'
-  # A phrase here cancels only the serious match it sits next to (same clause, within negation_window_words).
+  # A phrase here cancels a serious match only when it directly precedes it: within negation_window_words words,
+  # same clause, and no comma/semicolon/colon/"but" between. Never add outcome words ("in favour of", "quashed"):
+  # they hide upheld actions. Bias is toward false positives.
   # Clauses are split on ; . but while however although.
-  negation_window_words: 6
+  negation_window_words: 3
   clause_split: '(?:;|\.(?=\s|$)|\bbut\b|\bwhile\b|\bhowever\b|\balthough\b)'
   not_serious_patterns:
     - '\bno (pledge|fraud|irregularit\w*|penalty|order)\b'
     - '\bpledge\w*\b.{0,30}\b(releas\w+|reduc\w+|revok\w+|fell|falls|declin\w+|lower)\b'
     - '\b(upgrad\w+|upgrades)\b.{0,30}\brating\b|\brating\b.{0,30}\bupgrad\w+'
-    - '\b(quash\w*|sets? aside|in favou?r of)\b'
   # Pledge increase: serious only when the stated rise exceeds red_flags.pledge_jump_pp.
   pledge_patterns:
     - '\bpledg\w*\b.{0,80}?\b(?:by|of|up|jump\w*(?: by)?)\s+(\d+(?:\.\d+)?)\s*(?:%|per ?cent|pp|percentage points?)'

@@ -89,8 +89,8 @@ def test_etf_thin_volume_flag(monkeypatch):
 def test_etf_no_inav(monkeypatch):
     _fake_etf(monkeypatch, close=100.0, volume=5_000_000)
     r = funds.etf_check("NIFTYBEES", inav=None)
-    assert r["premium_pct"] is None and r["poor_buy"] is False
-    assert "iNAV not available" in r["warnings"]
+    assert r["premium_pct"] is None and r["poor_buy"] is not False
+    assert any(w.startswith("iNAV not available") for w in r["warnings"])
 
 
 def _fake_etf(monkeypatch, close, volume):
@@ -147,3 +147,11 @@ def test_cli_fund_check_by_code(fake_amfi, monkeypatch, capsys):
     assert out["ok"] and out["data"]["fund"]["plan"] == "direct"
     assert out["data"]["verdict"] == "Insufficient data"  # no benchmark -> no tracking error (T13)
     assert any("no benchmark" in w for w in out["warnings"])
+
+
+def test_m13_etf_without_inav_not_clean(monkeypatch):
+    _fake_etf(monkeypatch, close=100.0, volume=5_000_000)
+    r = funds.etf_check("NIFTYBEES", inav=None)
+    assert r["poor_buy"] is None
+    assert any("iNAV" in w for w in r["warnings"])
+    assert funds.etf_check("NIFTYBEES", inav=99.9)["poor_buy"] is False

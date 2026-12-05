@@ -31,12 +31,12 @@ description: Use when the owner asks "should I buy <stock>", "is <company> a goo
 - "Who's buying: available in Phase 2."
 - If the verdict is Wait: give the trigger from `data.verdict.wait_trigger` (fair PE level or price) in plain words.
 - If the owner gave an amount: show `quantity` and `leftover`; if quantity is 0 show `quantity_note`.
-- Fundamentals date: always state `data.fundamentals_as_of` (the date of the Screener export) next to the quality and valuation numbers. If `data.market_mood` is "Unknown", say market data could not be fetched and the mood is treated as not calm. If `data.missing` holds "news not checked", say the verdict is capped at Buy in parts until news-check has run.
+- Fundamentals date: always state `data.fundamentals_as_of` (the date of the Screener export) next to the quality and valuation numbers. If `data.market_mood` is "Unknown", say market data could not be fetched and the mood is treated as not calm. If `data.missing` holds "news not checked", say the verdict is capped at Wait ("news not checked — run news-check first") until news-check has run.
 - Confidence (`data.confidence`) and what was missing (`data.missing`), data date, sources, then: Personal research tool, not SEBI-registered advice.
 - Stay under about 250 words. If the owner says "show me the numbers", show the full detail from the JSON.
 
 ## Order handoff
-If an amount was given and the verdict is Buy now or Buy in parts, offer to hand over to order-desk with the line `[{"side":"BUY","symbol":"<SYMBOL>","qty":<quantity>,"last_price":<price>}]`. For Buy in parts, offer the first part only and say so. Never place an order from this skill.
+Only when `data.order_handoff_allowed` is true (news was checked and the verdict is Buy now or Buy in parts), and an amount was given, offer to hand over to order-desk with the line `[{"side":"BUY","symbol":"<SYMBOL>","qty":<quantity>,"last_price":<price>}]`. For Buy in parts, offer the first part only and say so. If `data.order_handoff_allowed` is false, never offer the order-desk handoff (say what is missing, for example "run news-check first"). Never place an order from this skill.
 
 ## Rules
 - SME stocks (`data.sme_warning` set): lead with the strong warning, never recommend; the engine already caps the verdict.

@@ -135,14 +135,15 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
         out["peers"] = d["peers_table"]([sym] + list(pf))
         out["peers_note"] = peers.note(pf, sym)
 
-    if not news_file and v["verdict"] == "Buy now":
-        v = {**v, "verdict": "Buy in parts", "wait_trigger": None,
+    if not news_file and v["verdict"] in BUYS:
+        v = {**v, "verdict": "Wait", "wait_trigger": None,
              "overrides": v["overrides"] + ["news_not_checked"],
-             "reasons": v["reasons"] + ["News was not checked, so this is capped at buying in small parts"]}
+             "reasons": v["reasons"] + ["news not checked — run news-check first"]}
     if sme_warning and v["verdict"] in BUYS:
         v = {**v, "verdict": "Wait", "wait_trigger": None, "overrides": v["overrides"] + ["sme_not_recommended"],
              "reasons": v["reasons"] + ["SME-platform stocks are never recommended"]}
     out["verdict"] = v
+    out["order_handoff_allowed"] = bool(news_file) and v["verdict"] in BUYS
     out["confidence"] = confidence
     out["missing"] = missing
     q, left, qnote = _quantity(amount, price)

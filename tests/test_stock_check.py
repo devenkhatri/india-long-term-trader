@@ -131,7 +131,9 @@ def test_serious_news_flag_avoids(tmp_path):
 
 
 def test_tcs_end_to_end_with_fixtures(tmp_path):
-    out = run(tmp_path, amount=20000)
+    nf = tmp_path / "news.json"
+    nf.write_text("[]")
+    out = run(tmp_path, amount=20000, news_file=str(nf))
     assert out["status"] == "ok" and out["symbol"] == "TCS"
     assert out["verdict"]["verdict"] in ("Buy now", "Buy in parts")
     assert out["confidence"] == "medium"
@@ -140,3 +142,19 @@ def test_tcs_end_to_end_with_fixtures(tmp_path):
     assert out["results"]["verdict"] in {"Strong", "Steady", "Mixed", "Weak"}
     for k in ("quality", "valuation", "peers", "news", "missing", "sme_warning", "name"):
         assert k in out
+
+
+def test_i8_no_news_caps_at_wait_no_handoff(tmp_path):
+    out = run(tmp_path, amount=20000)  # no news file
+    v = out["verdict"]
+    assert v["verdict"] == "Wait"
+    assert "news not checked \u2014 run news-check first" in v["reasons"]
+    assert out["order_handoff_allowed"] is False
+    assert "news not checked" in out["missing"]
+
+
+def test_i8_news_checked_allows_handoff_only_for_buy_verdicts(tmp_path):
+    nf = tmp_path / "news.json"
+    nf.write_text("[]")
+    out = run(tmp_path, amount=20000, news_file=str(nf))
+    assert out["order_handoff_allowed"] is (out["verdict"]["verdict"] in ("Buy now", "Buy in parts"))

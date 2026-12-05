@@ -143,3 +143,33 @@ def test_cli_bad_file(tmp_path, capsys):
     with pytest.raises(SystemExit):
         cli.main(["news-classify", "--items", str(tmp_path / "missing.json")])
     assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+# ---- C4 / N-I2 (R21): negation only cancels a match it directly precedes ----
+@pytest.mark.parametrize("title", [
+    "Company says no fraud at listed entity, SEBI bars promoter from markets",
+    "No penalty yet, SEBI bars promoter for fund diversion",
+    "No fraud found; SEBI bars promoter for two years",
+    "Acme denies wrongdoing but SEBI bars promoter",
+])
+def test_c4_comma_negation_does_not_hide(title):
+    assert one(title)["severity"] == "serious", title
+
+
+@pytest.mark.parametrize("title", [
+    "SAT rules in favour of SEBI, upholds ban on promoter",
+    "Supreme Court rules in favour of SEBI in fund diversion case against promoter",
+    "SEBI rules in favour of minority shareholders, bars promoter for 2 years",
+    "SEBI bars promoter, company says it will appeal in favour of shareholders",
+    "SAT quashes relief, SEBI ban on Acme promoter stays",
+])
+def test_ni2_sat_upholds_ban_serious(title):
+    assert one(title)["severity"] == "serious", title
+
+
+@pytest.mark.parametrize("title", [
+    "Acme has no pledge on promoter holding",
+    "Acme says there is no fraud",
+])
+def test_c4_adjacent_negation_still_cancels(title):
+    assert one(title)["severity"] != "serious", title

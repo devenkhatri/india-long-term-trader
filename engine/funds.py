@@ -207,10 +207,11 @@ def etf_check(symbol: str, inav: float | None) -> dict:
     if inav:
         premium = (price - inav) / inav * 100
     else:
-        warns.append("iNAV not available")
+        warns.append("iNAV not available: premium unchecked, so this ETF is not cleared as a buy")
     # etf_premium_max is a fraction (0.005 = 0.5%); premium_pct is in percent.
     too_pricey = premium is not None and premium / 100 > rules.get("funds.etf_premium_max")
     thin = avg_cr < rules.get("funds.etf_min_traded_value_cr")
+    clean = not (too_pricey or thin)
     reasons = []
     if too_pricey:
         reasons.append("trades above the premium limit to iNAV")
@@ -218,7 +219,7 @@ def etf_check(symbol: str, inav: float | None) -> dict:
         reasons.append("thin traded value")
     return {"symbol": symbol.upper(), "price": price, "price_date": df.index[-1].date().isoformat(),
             "inav": inav, "premium_pct": premium, "avg_traded_value_cr_20d": avg_cr,
-            "poor_buy": bool(too_pricey or thin), "reasons": reasons, "warnings": warns}
+            "poor_buy": (None if premium is None and clean else bool(too_pricey or thin)), "reasons": reasons, "warnings": warns}
 
 
 def _opt(argv: list[str], flag: str, cast=float):

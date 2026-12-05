@@ -37,20 +37,28 @@ def _clauses(text: str) -> list[str]:
     return [c for c in re.split(rules.get("news.clause_split"), text, flags=re.I) if c.strip()]
 
 
-def _word_gap(text: str, a: tuple[int, int], b: tuple[int, int]) -> int:
-    """Words between two spans (0 when they touch or overlap)."""
-    (s1, e1), (s2, e2) = sorted([a, b])
-    return 0 if s2 <= e1 else len(text[e1:s2].split())
+_BREAK = re.compile(r"[,;:]|\bbut\b|\bwhile\b|\bhowever\b|\balthough\b", re.I)
+
+
+def _cancels(clause: str, neg: tuple[int, int], match: tuple[int, int], window: int) -> bool:
+    """A negation cancels a serious match only when it directly precedes it: it starts at or before the match,
+    at most `window` words sit between them, and no comma/semicolon/colon/"but" sits between."""
+    if neg[0] > match[0]:
+        return False
+    if neg[1] > match[0]:  # overlaps the match itself ("no fraud"): only the lead-in text is checked
+        return not _BREAK.search(clause[neg[0]:match[0]])
+    between = clause[neg[1]:match[0]]
+    return len(between.split()) <= window and not _BREAK.search(between)
 
 
 def _serious_in_clause(clause: str) -> str | None:
-    """First serious pattern with a match not cancelled by a negation next to it (same clause)."""
+    """First serious pattern with a match not directly preceded by a negation (same clause)."""
     window = rules.get("news.negation_window_words")
     negs = [m.span() for p in rules.get("news.not_serious_patterns")
             for m in re.finditer(p, clause, re.I | re.S)]
     for p in rules.get("news.serious_patterns"):
         for m in re.finditer(p, clause, re.I | re.S):
-            if not any(_word_gap(clause, m.span(), n) <= window for n in negs):
+            if not any(_cancels(clause, n, m.span(), window) for n in negs):
                 return p
     return None
 

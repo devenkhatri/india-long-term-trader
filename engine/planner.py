@@ -41,23 +41,27 @@ def _core_line(c: dict, amount: float, mode: str) -> tuple[dict, float]:
     return line, 0.0
 
 
+def _pb(c: dict) -> str:
+    return "a poor buy right now" if c.get("poor_buy") else "not checked for premium (no iNAV)"
+
+
 def _pick_core(cores: list[dict], warnings: list[str]) -> dict | None:
     if not cores:
         return None
     first = cores[0]
-    if first["kind"] == "etf" and first.get("poor_buy"):
+    if first["kind"] == "etf" and first.get("poor_buy") is not False:
         funds = [c for c in cores if c["kind"] == "fund"]
         same = [c for c in funds if first.get("index") and c.get("index") == first["index"]]
         pick = (same or funds or [None])[0]
         if pick is not None:
             if same:
-                warnings.append(f"ETF {first.get('symbol')} is a poor buy right now; using the index fund "
+                warnings.append(f"ETF {first.get('symbol')} is {_pb(first)}; using the index fund "
                                 f"{pick.get('name')} instead.")
             else:
-                warnings.append(f"ETF {first.get('symbol')} is a poor buy right now; using fund "
+                warnings.append(f"ETF {first.get('symbol')} is {_pb(first)}; using fund "
                                 f"{pick.get('name')} (SIP-capable) instead.")
             return pick
-        warnings.append(f"ETF {first.get('symbol')} is a poor buy right now (premium or thin volume) and no "
+        warnings.append(f"ETF {first.get('symbol')} is {_pb(first)} and no "
                         "index fund was supplied. Prefer an index fund of the same index; if you still buy "
                         "the ETF, use a limit order.")
     return first

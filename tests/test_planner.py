@@ -168,3 +168,12 @@ def test_conservative_drops_expensive():
     assert [c["symbol"] for c in cons] == ["CHEAP"]
     bal = planner.candidates("nifty100", "Balanced", [], **args)["candidates"]
     assert [c["symbol"] for c in bal] == ["CHEAP", "PRICEY"]
+
+
+def test_m13_unchecked_etf_swapped_for_index_fund_or_warns():
+    unknown = {**ETF, "poor_buy": None}
+    p = planner.plan(10000, "lump", "Balanced", [unknown, FUND, stock("AAA", 100)])
+    assert not by_type(p, "etf")
+    assert by_type(p, "fund")[0]["code"] == "120716"
+    p = planner.plan(10000, "lump", "Balanced", [unknown])
+    assert not by_type(p, "etf") and p["warnings"]

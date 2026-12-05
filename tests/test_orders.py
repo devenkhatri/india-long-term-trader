@@ -305,3 +305,16 @@ def test_cli_order_commands(tmp_path, capsys):
     capsys.readouterr()
     cli.main(["order-paper-fill", "--id", pid])
     assert json.loads(capsys.readouterr().out)["data"][0]["paper"] is True
+
+
+def test_n1_paper_proposal_rejected_after_live_switch():
+    p = orders.propose(LINES, "kite")
+    assert p["mode"] == "paper"
+    go_live()
+    say("yes, place these")
+    with pytest.raises(ValueError, match="mode changed"):
+        orders.approve(p["proposal_id"])
+    assert not (store.read_json("approved.json") or {}).get("lines")
+    p2 = orders.propose(LINES, "kite")  # a new proposal made in live mode approves fine
+    assert p2["mode"] == "live"
+    assert approve_as_owner(p2["proposal_id"])["mode"] == "live"

@@ -145,6 +145,8 @@ def approve(proposal_id: str, *, reader=None) -> dict:
     existing = store.read_json("approved.json")
     if prop.get("approved") or (isinstance(existing, dict) and existing.get("proposal_id") == proposal_id):
         raise ValueError("this proposal was already approved (or used): create a new proposal")
+    if prop.get("mode") != store.settings().get("order_mode", "paper"):
+        raise ValueError("mode changed since this list was shown — I'll show it again: propose a new order list")
     created = datetime.fromisoformat(prop["created_at"])
     first = prop.get("first_step")
     peek = (reader or _read_owner_prompt)()

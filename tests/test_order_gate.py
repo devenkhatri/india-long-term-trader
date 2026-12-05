@@ -58,7 +58,7 @@ def test_gate_blocks_in_paper_mode(data_dir):
 
 def test_gate_script_end_to_end(data_dir):
     # no settings at all: defaults to paper
-    r = run_gate("mcp__test__place_order",
+    r = run_gate("mcp__kite__place_order",
                  {"tradingsymbol": "TCS", "transaction_type": "BUY", "quantity": 1, "product": "CNC"},
                  data_dir)
     blocked(r, "paper mode")
@@ -209,35 +209,35 @@ def test_gate_blocks_unparseable_stdin(data_dir):
     assert r.returncode == 2
 
 
-@pytest.mark.parametrize("name", ["mcp__dhan__place_order", "mcp__x__PlaceOrder", "mcp__x__order_place",
-                                  "mcp__x__modify_order", "mcp__x__place_gtt_order",
-                                  "mcp__x__place_gtt", "mcp__x__create_basket", "mcp__x__sell_stock"])
+@pytest.mark.parametrize("name", ["mcp__dhan__place_order", "mcp__kite__PlaceOrder", "mcp__kite__order_place",
+                                  "mcp__kite__modify_order", "mcp__kite__place_gtt_order",
+                                  "mcp__kite__place_gtt", "mcp__kite__create_basket", "mcp__kite__sell_stock"])
 def test_gate_recognises_order_tool_names(name, data_dir):
     approve(mode="paper")
     assert run_gate(name, GOOD, data_dir).returncode == 2
 
 
 @pytest.mark.parametrize("name", ["mcp__kite__get_holdings", "mcp__kite__get_orders",
-                                  "mcp__kite__get_quote", "mcp__x__get_quotes", "mcp__x__list_positions",
-                                  "mcp__x__fetch_trades", "mcp__x__search_stocks", "mcp__x__holdings",
-                                  "mcp__x__get_gtts"])
+                                  "mcp__kite__get_quote", "mcp__kite__get_quotes", "mcp__kite__list_positions",
+                                  "mcp__kite__fetch_trades", "mcp__kite__search_stocks", "mcp__kite__holdings",
+                                  "mcp__kite__get_gtts"])
 def test_gate_passes_read_tools_in_paper_mode(name, data_dir):
     approve(mode="paper")
     assert run_gate(name, {}, data_dir).returncode == 0
 
 
 # ---- I3: broader order-tool recognition ----
-@pytest.mark.parametrize("name", ["mcp__x__create_order", "mcp__x__submit_order", "mcp__x__execute_order",
-                                  "mcp__x__BuyStock", "mcp__x__sellStock", "mcp__x__convert_position",
-                                  "mcp__x__place_gtt", "mcp__x__cancel_order", "mcp__x__exit_position",
-                                  "mcp__x__orders_create", "mcp__x__create_smart_order",
-                                  "mcp__x__invest_mutual_fund", "mcp__x__modify_gtt"])
+@pytest.mark.parametrize("name", ["mcp__kite__create_order", "mcp__kite__submit_order", "mcp__kite__execute_order",
+                                  "mcp__kite__BuyStock", "mcp__kite__sellStock", "mcp__kite__convert_position",
+                                  "mcp__kite__place_gtt", "mcp__kite__cancel_order", "mcp__kite__exit_position",
+                                  "mcp__kite__orders_create", "mcp__kite__create_smart_order",
+                                  "mcp__kite__invest_mutual_fund", "mcp__kite__modify_gtt"])
 def test_i3_order_tools_blocked_in_paper_mode(name, data_dir):
     approve(mode="paper")
     blocked(run_gate(name, GOOD, data_dir), "paper mode")
 
 
-@pytest.mark.parametrize("name", ["mcp__x__get_holdings", "mcp__x__get_quotes"])
+@pytest.mark.parametrize("name", ["mcp__kite__get_holdings", "mcp__kite__get_quotes"])
 def test_i3_read_tools_pass(name, data_dir):
     approve(mode="paper")
     assert run_gate(name, {}, data_dir).returncode == 0
@@ -296,3 +296,54 @@ def test_i1_session_mismatch_blocked(data_dir):
     blocked(run_gate(TOOL, GOOD, data_dir), "session")
     approve(session="s1")
     assert run_gate(TOOL, GOOD, data_dir, session_id="s1").returncode == 0
+
+
+# ---- NI1 (R21): deny-by-default for broker MCP servers ----
+def test_ni1_square_off_blocked_in_paper(data_dir):
+    approve(mode="paper")
+    for name in ("mcp__kite__square_off", "mcp__kite__square_off_position", "mcp__zerodha__exit_all"):
+        blocked(run_gate(name, GOOD, data_dir), "paper mode")
+
+
+@pytest.mark.parametrize("name", ["new_order", "add_order", "post_order", "send_order", "trade_stock",
+                                  "start_sip", "NewOrder", "frobnicate"])
+def test_ni1_new_order_add_order_post_order_send_order_trade_stock_start_sip_blocked(name, data_dir):
+    approve(mode="paper")
+    blocked(run_gate("mcp__kite__" + name, GOOD, data_dir), "paper mode")
+    approve(mode="live", lines=[])
+    assert run_gate("mcp__kite__" + name, GOOD, data_dir).returncode == 2  # live: needs a matching approved line
+
+
+@pytest.mark.parametrize("name", ["get_holdings", "get_quotes", "get_ltp", "list_orders", "fetch_ohlc",
+                                  "search_instruments", "get_margins", "get_profile", "login", "session_status",
+                                  "historical_data", "positions"])
+def test_ni1_get_holdings_and_quotes_pass(name, data_dir):
+    approve(mode="paper")
+    assert run_gate("mcp__kite__" + name, {}, data_dir).returncode == 0
+
+
+def test_ni1_convert_exit_square_positions_not_read(data_dir):
+    approve(mode="paper")
+    for name in ("convert_positions", "exit_positions", "square_positions"):
+        blocked(run_gate("mcp__kite__" + name, GOOD, data_dir), "paper mode")
+
+
+def test_ni1_non_broker_mcp_passes(data_dir):
+    approve(mode="paper")
+    for name in ("mcp__github__create_issue", "mcp__notes__add_order_note", "mcp__claude_ai_Gmail__send_message"):
+        assert run_gate(name, {}, data_dir).returncode == 0, name
+
+
+def test_ni1_brokers_json_servers_and_read_tools(data_dir):
+    approve(mode="paper")
+    assert run_gate("mcp__acme__do_thing", {}, data_dir).returncode == 0
+    (data_dir / "brokers.json").write_text(json.dumps({"acme": {"read_tools": ["peek_book"]}}))
+    blocked(run_gate("mcp__acme__do_thing", {}, data_dir), "paper mode")
+    assert run_gate("mcp__acme__peek_book", {}, data_dir).returncode == 0
+    assert run_gate("mcp__acme__get_holdings", {}, data_dir).returncode == 0
+
+
+def test_ni1_read_patterns_match_rules_md():
+    from engine import rules
+    from engine.hooks import order_gate
+    assert tuple(rules.get("orders.read_tool_patterns")) == order_gate.READ_TOOL_PATTERNS

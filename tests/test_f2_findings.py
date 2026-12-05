@@ -84,7 +84,8 @@ def test_c4_sebi_bars_promoter_fund_diversion_serious():
 
 def test_c4_negation_still_cancels_adjacent_match():
     assert _one("Acme says there is no fraud at the company")["severity"] != "serious"
-    assert _one("SEBI order in favour of Acme quashes penalty")["severity"] != "serious"
+    # R21: "in favour of" / "quash" are no longer negations (they hid upheld actions); bias is to false positives
+    assert _one("SEBI order in favour of Acme quashes penalty")["severity"] == "serious"
 
 
 def test_c4_claude_may_raise_but_never_lower():

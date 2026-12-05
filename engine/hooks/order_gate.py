@@ -13,46 +13,85 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Order-capable tool names (I3). Matched on the lower-cased name after `mcp__<server>__`.
-# A tool is order-capable when it has an order verb AND an order noun (BuyStock, create_order,
-# convert_position, place_gtt, cancel_order...), or a bare buy/sell word, or is listed under
-# `order_tools` in data/brokers.json. Read-only names (get_holdings, get_quotes, list_orders) have no verb.
-ORDER_VERBS = ("place", "create", "submit", "modify", "cancel", "convert", "buy", "sell", "exit", "square",
-               "gtt", "basket", "execute", "amend", "invest", "redeem")
-ORDER_NOUNS = ("order", "position", "trade", "stock", "gtt", "basket", "sip", "fund", "share", "equity")
-WRITE_VERBS = tuple(v for v in ORDER_VERBS if v not in ("gtt", "basket"))
-READ_PREFIX = ("get", "list", "fetch", "search", "show", "view", "read", "describe")
-BARE_ORDER_WORDS = re.compile(r"(buy|sell)", re.I)
+# Broker-tool classification (NI1, deny by default). A tool `mcp__<server>__<name>` is a broker tool when
+# <server> is listed in data/brokers.json or looks like a known broker. Every broker tool is order-capable
+# unless its name is on the read-only allowlist below (mirrored in knowledge/rules.md `orders.read_tool_patterns`;
+# a test keeps the two equal) or listed under `read_tools` in data/brokers.json. Names that contain a write
+# verb never pass on the allowlist. Non-broker MCP servers always pass.
+BROKER_SERVER_RE = re.compile(r"kite|zerodha|groww|dhan|upstox|angel", re.I)
+READ_TOOL_PATTERNS = (
+    r"^get_", r"^list_", r"^fetch_", r"^search_",
+    r"quote", r"ltp", r"ohlc", r"historical", r"holdings", r"positions", r"margins",
+    r"profile", r"instruments", r"login", r"session", r"status",
+)
+WRITE_VERBS = ("place", "create", "submit", "modify", "cancel", "convert", "buy", "sell", "exit", "square",
+               "execute", "amend", "invest", "redeem")
 
 
 def bare_tool_name(name: str) -> str:
     return name.split("__", 2)[2] if name.startswith("mcp__") and name.count("__") >= 2 else name
 
 
-def bare_orig(name: str) -> str:
-    return bare_tool_name(name)
+def server_name(name: str) -> str:
+    return name.split("__", 2)[1] if name.startswith("mcp__") and name.count("__") >= 2 else ""
+
+
+def _brokers_cfg():
+    p = data_dir() / "brokers.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def _grab(v, out: set) -> None:
+    if isinstance(v, str):
+        out.add(v.lower())
+    elif isinstance(v, list):
+        for x in v:
+            _grab(x, out)
+    elif isinstance(v, dict):
+        for x in v.values():
+            _grab(x, out)
+
+
+def _listed(key: str) -> set:
+    """Values under `key` at the top level or inside any broker entry of data/brokers.json (any shape)."""
+    cfg = _brokers_cfg()
+    out: set = set()
+    if isinstance(cfg, dict):
+        _grab(cfg.get(key), out)
+        for b in cfg.values():
+            if isinstance(b, dict):
+                _grab(b.get(key), out)
+    return out
 
 
 def broker_order_tools() -> set:
-    p = data_dir() / "brokers.json"
-    if not p.exists():
-        return set()
-    cfg = json.loads(p.read_text(encoding="utf-8"))
-    out = set()
+    return _listed("order_tools")
 
-    def grab(v):
-        if isinstance(v, list):
-            out.update(str(x).lower() for x in v)
-        elif isinstance(v, dict):
-            for x in v.values():
-                grab(x)
 
+def broker_servers() -> set:
+    cfg = _brokers_cfg()
+    out: set = set()
     if isinstance(cfg, dict):
-        grab(cfg.get("order_tools"))
+        out.update(str(k).lower() for k in cfg)
+        for k in ("server", "servers", "mcp_server", "mcp_servers"):
+            _grab(cfg.get(k), out)
         for b in cfg.values():
             if isinstance(b, dict):
-                grab(b.get("order_tools"))
+                for k in ("server", "servers", "mcp_server", "mcp_servers"):
+                    _grab(b.get(k), out)
     return out
+
+
+def is_broker_tool(name: str) -> bool:
+    server = server_name(name).lower()
+    return bool(server) and (bool(BROKER_SERVER_RE.search(server)) or server in broker_servers())
+
+
+def is_read_name(bare: str) -> bool:
+    snake = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", bare).lower()
+    if any(v in snake for v in WRITE_VERBS):
+        return False
+    return any(re.search(p, snake) for p in READ_TOOL_PATTERNS)
 
 
 def is_order_tool(name: str) -> bool:
@@ -60,11 +99,11 @@ def is_order_tool(name: str) -> bool:
     bare = bare_tool_name(low)
     if low in broker_order_tools() or bare in broker_order_tools():
         return True
-    if re.match(r"(" + "|".join(READ_PREFIX) + r")(_|[A-Z]|$)", bare_orig(name)) and not any(v in bare for v in WRITE_VERBS):
-        return False  # read-only name (get_gtts, list_baskets); an exact order_tools entry above still wins
-    if BARE_ORDER_WORDS.search(bare):
-        return True
-    return any(v in bare for v in ORDER_VERBS) and any(n in bare for n in ORDER_NOUNS)
+    if not is_broker_tool(name):
+        return False
+    if bare in _listed("read_tools") or low in _listed("read_tools"):
+        return False
+    return not is_read_name(bare_tool_name(name))
 
 
 ALIASES = {

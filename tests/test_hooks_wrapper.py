@@ -57,7 +57,7 @@ def test_settings_has_no_permissions_block_and_wires_all_hooks():
 
 def test_c2_wrapper_fails_closed_for_order_tool_when_uv_missing(tmp_path):
     assert not shutil.which("uv", path="/usr/bin:/bin")
-    for name in ("mcp__kite__place_order", "mcp__x__BuyStock", "mcp__x__create_order", "mcp__x__cancel_order"):
+    for name in ("mcp__kite__place_order", "mcp__groww__BuyStock", "mcp__dhan__create_order", "mcp__kite__cancel_order", "mcp__kite__square_off", "mcp__upstox__send_order"):
         r = run(GATE_CMD, pre(name), bare_env(tmp_path))
         assert r.returncode == 2, (name, r.returncode, r.stderr)
         assert "fail closed" in r.stderr
@@ -71,7 +71,7 @@ def test_c2_wrapper_fails_closed_when_uv_crashes(tmp_path):
 
 
 def test_c2_wrapper_passes_non_order_tool_on_failure(tmp_path):
-    for name in ("mcp__kite__get_holdings", "mcp__x__get_quotes", "mcp__x__list_positions"):
+    for name in ("mcp__kite__get_holdings", "mcp__x__get_quotes", "mcp__kite__list_positions", "mcp__github__create_issue"):
         r = run(GATE_CMD, pre(name), bare_env(tmp_path))
         assert r.returncode == 0, (name, r.stderr)
 
@@ -85,9 +85,11 @@ def test_c2_wrapper_unreadable_tool_name_fails_closed(tmp_path):
 def test_c2_wrapper_blocks_registered_order_tool_when_uv_missing(tmp_path):
     env = bare_env(tmp_path)
     (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "brokers.json").write_text(json.dumps({"order_tools": ["frobnicate"]}))
+    (tmp_path / "data" / "brokers.json").write_text(json.dumps({"order_tools": ["frobnicate"], "acme": {}}))
     assert run(GATE_CMD, pre("mcp__x__frobnicate"), env).returncode == 2
     assert run(GATE_CMD, pre("mcp__x__frobnicate_not_listed"), env).returncode == 0
+    assert run(GATE_CMD, pre("mcp__acme__frobnicate_not_listed"), env).returncode == 2  # server in brokers.json
+    assert run(GATE_CMD, pre("mcp__kite__new_order"), env).returncode == 2  # deny by default
 
 
 def test_c2_missing_wrapper_script_fails_closed(tmp_path):
@@ -95,7 +97,7 @@ def test_c2_missing_wrapper_script_fails_closed(tmp_path):
     assert run(GATE_CMD, pre("mcp__kite__place_order"), env).returncode == 2
 
 
-def test_c2_sh_fallback_is_superset_of_python_order_detection():
+def test_c2_sh_fallback_is_superset_of_python_order_detection(tmp_path):
     """The coarse sh pattern may over-block but must never under-block versus order_gate.is_order_tool."""
     import re
     from engine.hooks import order_gate
@@ -104,10 +106,11 @@ def test_c2_sh_fallback_is_superset_of_python_order_detection():
     names = ["place_order", "create_order", "submit_order", "execute_order", "BuyStock", "sellStock",
              "convert_position", "place_gtt", "cancel_order", "exit_position", "orders_create", "modify_order",
              "create_basket", "invest_mutual_fund", "square_off_position", "amend_order", "sell_stock",
-             "get_holdings", "get_quotes", "list_positions", "get_orders", "get_gtts"]
+             "get_holdings", "get_quotes", "list_positions", "get_orders", "get_gtts",
+             "new_order", "add_order", "post_order", "send_order", "trade_stock", "start_sip", "frobnicate"]
     for n in names:
-        if order_gate.is_order_tool("mcp__x__" + n):
-            assert re.search(pat, n.lower()), n
+        if order_gate.is_order_tool("mcp__kite__" + n):
+            assert run(GATE_CMD, pre("mcp__kite__" + n), bare_env(tmp_path)).returncode == 2, n
 
 
 def test_c2_real_uv_end_to_end_blocks_in_paper_mode(tmp_path):
