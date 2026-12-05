@@ -46,11 +46,21 @@ quality:
   debt_equity_max: 1.0
   cash_conversion_min: 0.70
   pledge_max_pct: 10
+  cash_conversion_years: 5
+  cash_conversion_min_years: 3
+  bank_roa_min: 1.0
+  bank_roa_years: 5
+  gnpa_lookback_years: 3
 valuation:
   cheap_below: 0.8
   fair_below: 1.2
   expensive_below: 1.5
+  pe_history_years: 10
+  pe_history_min: 3
+  peg_years: 5
 cyclical:
+  late_cycle_margin_ratio: 1.2
+  margin_years: 10
   sectors:
     - Metals & Mining
     - Cement
