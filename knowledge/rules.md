@@ -144,6 +144,47 @@ market:
     Cautious: "deploy in 3-4 parts over 4-6 weeks"
     Opportunity: "deploy in 3-4 parts over 4-6 weeks"
     Stressed: "deploy in parts, favour index funds"
+news:
+  # Regexes, matched case-insensitively against title + summary. Edit freely.
+  # Inside a pattern, (?-i:...) makes that part case-sensitive (used for rating grades).
+  serious_patterns:
+    - '\b(sebi|nse|bse|exchanges?)\b.{0,80}\b(orders?|penalt\w+|penalis\w+|penaliz\w+|bans?|banned|bars?|barred|debar\w*|fines?|fined|prohibit\w*)\b'
+    - '\b(orders?|penalt\w+|bans?|ban on|debar\w*)\b.{0,40}\b(by|from) (sebi|nse|bse)\b'
+    - '\bpromoters?\b.{0,60}\b(debarred|banned|barred)\b'
+    - '\b(downgrad\w*|cut|lowered|revised|slashed)\b.{0,80}?\b(to|at)\s+(?:\w+\s+)?(?-i:BB\+|BB-|BB|B\+|B-|B|CCC[+-]?|CC|C|D)(?![A-Za-z0-9+-])'
+    - '\b(junk|non[- ]investment[- ]grade|below investment grade)\b'
+    - '\b(defaults? on|defaulted on|loan default|payment default|bond default|debt default)\b'
+    - '\bauditors?\b.{0,50}\b(resign\w*|quits?|steps? down)\b'
+    - '\bresignation\b.{0,30}\bauditors?\b'
+    - '\bforensic (audit|investigation|probe)\b'
+    - '(?<!anti-)(?<!anti )\bfraud\w*'
+    - '\b(fund|funds)\b.{0,15}\bdiver\w+|\bdiver\w+ of funds\b|\bsiphon\w*|\bforg(ed|ery|eries)\b'
+  # Phrases that cancel a serious match when they appear (checked before serious_patterns).
+  not_serious_patterns:
+    - '\bno (pledge|fraud|irregularit\w*|penalty|order)\b'
+    - '\bpledge\w*\b.{0,30}\b(releas\w+|reduc\w+|revok\w+|fell|falls|declin\w+|lower)\b'
+    - '\b(upgrad\w+|upgrades)\b.{0,30}\brating\b|\brating\b.{0,30}\bupgrad\w+'
+  # Pledge increase: serious only when the stated rise exceeds red_flags.pledge_jump_pp.
+  pledge_patterns:
+    - '\bpledg\w*\b.{0,80}?\b(?:by|of|up|jump\w*(?: by)?)\s+(\d+(?:\.\d+)?)\s*(?:%|per ?cent|pp|percentage points?)'
+  pledge_increase_words: '\b(increas\w+|rise|rises|rose|jump\w*|hike\w*|up|surge\w*|higher)\b'
+  red_flag_patterns:
+    - '\bdowngrad\w*'
+    - '\bshow[- ]cause\b'
+    - '\bsebi\b.{0,40}\b(probe|investigation|notice|inquiry)\b'
+    - '\b(cfo|ceo|md|chairman|director)\b.{0,30}\bresign\w*'
+    - '\b(insolvency|nclt)\b'
+  positive_patterns:
+    - '\b(bags?|wins?|won|secures?|secured|receives?|lands?|clinches)\b.{0,50}\b(orders?|contracts?)\b'
+    - '\border (win|inflow|book)\b'
+    - '\bupgrad\w+\b.{0,30}\brating\b|\brating\b.{0,30}\bupgrad\w+'
+    - '\bbuy-?back\b'
+    - '\b(capacity expansion|expands? capacity|expanding capacity|capacity addition)\b'
+  results_patterns:
+    - '\bfinancial results?\b'
+    - '\b(quarterly|annual|half[- ]yearly) results?\b'
+    - '\bq[1-4]\b.{0,12}\bresults?\b'
+    - '\bresults? for (the )?(quarter|year|half)\b'
 alerts:
   time: "16:15"
 ```
