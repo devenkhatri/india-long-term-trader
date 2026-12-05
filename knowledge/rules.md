@@ -91,6 +91,9 @@ portfolio:
   ltcg_wait_weeks: 6
 planner:
   small_budget: 25000
+  small_budget_max_stocks: 2
+  max_stocks: 4
+  tranches_when_not_calm: 3
   allocations:
     Conservative:
       core: 0.8
