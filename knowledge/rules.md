@@ -122,6 +122,8 @@ track:
   min_calls: 10
 profile:
   refresh_months: 6
+  conservative_below_years: 5
+  growth_from_years: 10
 tax:
   ltcg_rate: 0.125
   stcg_rate: 0.20
