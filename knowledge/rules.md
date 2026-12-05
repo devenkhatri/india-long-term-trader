@@ -36,6 +36,7 @@ At least 10 closed calls before a hit rate is shown. The risk profile is refresh
 LTCG 12.5% above an Rs 1,25,000 yearly exemption, STCG 20%, plus 4% cess. Long-term means more than 365 days for listed equity.
 
 ## Market mood
+Stressed: Nifty below its 200-day average and (India VIX above 20 or more than 10% below the 52-week high). Opportunity: more than 10% below the high, Nifty PE under its 5-year average, and not stressed by VIX; this is checked before the drawdown-only Stressed case, otherwise Opportunity could never fire. Cautious: below the 50-day average or PE above 1.1 times its 5-year average. Otherwise Calm. PE inputs are optional; without them the PE parts are skipped.
 Cautious when India VIX is above 20, Nifty is more than 10% below its high, or Nifty PE is more than 1.1 times its median.
 
 ```yaml
@@ -137,6 +138,12 @@ market:
   vix_stress: 20
   drawdown_pct: 10
   pe_premium_cautious: 1.1
+  cache_minutes: 60
+  deploy_advice:
+    Calm: "deploy normally"
+    Cautious: "deploy in 3-4 parts over 4-6 weeks"
+    Opportunity: "deploy in 3-4 parts over 4-6 weeks"
+    Stressed: "deploy in parts, favour index funds"
 alerts:
   time: "16:15"
 ```
