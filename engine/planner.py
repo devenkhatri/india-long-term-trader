@@ -6,7 +6,7 @@ from typing import Callable
 
 from engine import cli, fundamentals, profile, rules
 
-EXCLUDED_VERDICTS = {"Avoid", "Wait"}
+EXCLUDED_VERDICTS = {"Avoid", "Wait", "Better alternatives exist"}
 BAND_ORDER = {"Cheap": 0, "Fair": 1, "Expensive": 2, "Very expensive": 3}
 DISCLAIMER = "Personal research tool, not SEBI-registered advice."
 
@@ -81,7 +81,7 @@ def plan(amount: float, mode: str, band: str, candidates: list[dict], holdings: 
 
     core = _pick_core(cores, warnings)
     if core is None:
-        warnings.append("no core fund or ETF candidate supplied; run fund-check and pass one in.")
+        warnings.append("no suitable core fund supplied; run fund-check")
         stocks_budget, core_amt = amount, 0.0
     elif short_horizon or not stocks:
         if not short_horizon:
@@ -149,18 +149,22 @@ def _roce_median(f: dict) -> float:
 
 
 def candidates(universe: str, band: str, exclusions: list[str], *, constituents: list[str],
-               fetch_fundamentals: Callable[[str], dict], top: int = 10) -> list[dict]:
+               fetch_fundamentals: Callable[[str], dict], top: int = 10) -> dict:
     """Rank index constituents by (quality pass, valuation band, median ROCE).
 
     Constituents and the fundamentals fetcher are injected; no data source is wired here.
-    Symbols whose fetch fails are skipped. Quality failures and excluded industries are dropped.
+    Failed fetches are reported in `warnings`. Quality failures and excluded industries are dropped;
+    the Conservative band also drops Expensive and Very expensive valuations.
+    Returns {"candidates": [...], "warnings": [...]}.
     """
+    warnings: list[str] = []
     excl = [e.lower() for e in exclusions]
     rows = []
     for sym in constituents:
         try:
             f = fetch_fundamentals(sym)
-        except Exception:
+        except Exception as e:
+            warnings.append(f"{sym}: fundamentals unavailable ({e})")
             continue
         hay = f"{sym} {f.get('industry') or ''}".lower()
         if any(e and e in hay for e in excl):
@@ -169,6 +173,8 @@ def candidates(universe: str, band: str, exclusions: list[str], *, constituents:
         if q["pass"] is False:
             continue
         v = fundamentals.valuation(f)
+        if band == "Conservative" and v["band"] in ("Expensive", "Very expensive"):
+            continue
         rows.append(({"symbol": sym, "name": f.get("name", sym), "kind": "stock", "price": f.get("price"),
                       "verdict": "Unchecked", "universe": universe, "quality_pass": q["pass"],
                       "quality_confidence": q["confidence"], "valuation_band": v["band"],
@@ -176,7 +182,7 @@ def candidates(universe: str, band: str, exclusions: list[str], *, constituents:
                       "as_of": f.get("as_of")},
                      (0 if q["pass"] else 1, BAND_ORDER.get(v["band"], 4), -_roce_median(f))))
     rows.sort(key=lambda r: r[1])
-    return [r[0] for r in rows[:top]]
+    return {"candidates": [r[0] for r in rows[:top]], "warnings": warnings}
 
 
 def _opt(argv: list[str], flag: str):

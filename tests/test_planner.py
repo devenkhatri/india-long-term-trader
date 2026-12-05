@@ -121,7 +121,7 @@ def test_candidates_ranks_and_excludes():
         return data[sym]
 
     out = planner.candidates("nifty100", "Balanced", ["tobacco"],
-                             constituents=["GOOD", "CHEAP", "BAD", "TOBACCO", "BROKEN"], fetch_fundamentals=fetch)
+                             constituents=["GOOD", "CHEAP", "BAD", "TOBACCO", "BROKEN"], fetch_fundamentals=fetch)["candidates"]
     assert [c["symbol"] for c in out] == ["CHEAP", "GOOD"]
     assert out[0]["kind"] == "stock" and out[0]["valuation_band"] == "Cheap"
 
@@ -135,3 +135,36 @@ def test_plan_cli_with_candidates_file(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["data"]["mode"] == "sip"
     assert out["data"]["disclaimer"].startswith("Personal research tool")
+
+
+def test_better_alternatives_fund_excluded():
+    weak = {**FUND, "verdict": "Better alternatives exist"}
+    p = planner.plan(10000, "lump", "Balanced", [weak, stock("AAA", 100)])
+    assert not by_type(p, "fund")
+
+
+def test_no_core_left_warns():
+    weak = {**FUND, "verdict": "Avoid"}
+    p = planner.plan(10000, "lump", "Balanced", [weak, stock("AAA", 100)])
+    assert not by_type(p, "fund")
+    assert "no suitable core fund supplied; run fund-check" in p["warnings"]
+
+
+def test_candidates_reports_failed_fetches():
+    def fetch(sym):
+        if sym == "TCS":
+            raise RuntimeError("timeout")
+        return _f(30, 20)
+
+    out = planner.candidates("nifty100", "Balanced", [], constituents=["TCS", "GOOD"], fetch_fundamentals=fetch)
+    assert [c["symbol"] for c in out["candidates"]] == ["GOOD"]
+    assert out["warnings"] == ["TCS: fundamentals unavailable (timeout)"]
+
+
+def test_conservative_drops_expensive():
+    data = {"CHEAP": _f(30, 12), "PRICEY": _f(30, 40)}
+    args = dict(constituents=["CHEAP", "PRICEY"], fetch_fundamentals=data.__getitem__)
+    cons = planner.candidates("nifty100", "Conservative", [], **args)["candidates"]
+    assert [c["symbol"] for c in cons] == ["CHEAP"]
+    bal = planner.candidates("nifty100", "Balanced", [], **args)["candidates"]
+    assert [c["symbol"] for c in bal] == ["CHEAP", "PRICEY"]
