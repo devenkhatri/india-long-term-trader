@@ -42,7 +42,12 @@ def _allowed(out):
 def test_brief_dry_run_has_no_order_or_write_tools(tmp_path):
     out, _ = _brief(tmp_path)
     tools = _allowed(out)
-    assert tools == ["Bash(uv run python -m engine *)", "WebSearch", "WebFetch", "Read"]
+    cmds = ["market-pulse", "news-classify", "smart-money", "smart-scan", "alerts-unseen", "events", "watch-list",
+            "broker-list", "thesis-list", "track-record", "stock-check", "results", "fundamentals"]
+    bash = [t for t in tools if t.startswith("Bash(")]
+    assert sorted(bash) == sorted([f"Bash(uv run python -m engine {c}{x})" for c in cmds for x in ("", " *")])
+    assert [t for t in tools if not t.startswith("Bash(")] == ["WebSearch", "WebFetch", "Read"]
+    assert "Bash(uv run python -m engine *)" not in tools
     low = out.lower()
     for bad in ("order", "write", "edit", "mcp__", "place", "buy", "sell"):
         assert bad not in " ".join(tools).lower()
@@ -54,7 +59,6 @@ def test_brief_dry_run_uses_absolute_paths(tmp_path):
     assert out.split()[0] == str(b / "claude") or str(b / "claude") in out
     assert f"{b}/claude" in out
     assert f"{b}/uv" in out
-    assert "Bash(uv run" not in out.replace("Bash(uv run python -m engine *)", "")
     assert str(ROOT) in out
 
 
@@ -87,3 +91,16 @@ def test_brief_notification_args_not_shell():
     for line in text.splitlines():
         if "osascript" in line:
             assert '-e "' not in line
+
+
+def test_final_m1_brief_disallows_mcp_and_writes(tmp_path):
+    out, _ = _brief(tmp_path)
+    m = re.search(r'--disallowedTools "([^"]*)"', out)
+    assert m, out
+    assert m.group(1).split(",") == ["mcp__*", "Write", "Edit", "MultiEdit", "NotebookEdit"]
+    allowed = " ".join(_allowed(out))
+    for state_changing in ("order-mode", "broker-register", "broker-remove", "profile-save", "holdings-import",
+                           "watch-remove", "thesis-close", "order-record", "order-approve"):
+        assert state_changing not in allowed
+    text = BRIEF.read_text()
+    assert text.count("--disallowedTools") == 2  # dry-run line and the real run

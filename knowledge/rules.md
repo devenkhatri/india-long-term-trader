@@ -168,25 +168,26 @@ orders:
   second_confirm_above: 200000
   approval_ttl_minutes: 15
   # Read-only broker tool names (regexes on the snake_case tool name). Any other tool of a broker MCP server is
-  # treated as order-capable. Names containing a write verb never pass. Keep equal to READ_TOOL_PATTERNS in
+  # treated as order-capable. Names containing a write verb anywhere never pass (WRITE_VERBS in the gate). On ANY server, a write verb plus an order noun is order-capable. Keep equal to READ_TOOL_PATTERNS in
   # engine/hooks/order_gate.py (a test checks). Add one-off tools under `read_tools` in data/brokers.json.
   read_tool_patterns:
     - '^get_'
     - '^list_'
     - '^fetch_'
     - '^search_'
-    - 'quote'
-    - 'ltp'
-    - 'ohlc'
-    - 'historical'
-    - 'holdings'
-    - 'positions'
-    - 'margins'
-    - 'profile'
-    - 'instruments'
-    - 'login'
-    - 'session'
-    - 'status'
+    - '^view_'
+    - '^quote$'
+    - '^ltp$'
+    - '^ohlc$'
+    - '^historical_data$'
+    - '^holdings$'
+    - '^positions$'
+    - '^margins$'
+    - '^profile$'
+    - '^instruments$'
+    - '^search_instruments$'
+    - '^login$'
+    - '^session_status$'
 funds:
   etf_premium_max: 0.005
   etf_min_traded_value_cr: 1

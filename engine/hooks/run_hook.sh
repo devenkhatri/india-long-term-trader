@@ -72,15 +72,22 @@ case "$kind" in
     fi
     # Broker server (known name, or listed in brokers.json): deny by default, only read-only names pass.
     # Coarse and stricter than order_gate.is_order_tool (CamelCase read names are not recognised here).
+    # Mirrors WRITE_VERBS in order_gate.py (a test keeps them equal).
+    verbs='place|create|submit|modify|update|cancel|delete|close|exit|square|convert|liquidate|pledge|unpledge|start|stop|set|buy|sell|add|new|post|send|transfer|redeem|switch|execute|amend|invest|remove|withdraw|revoke|logout'
+    # Any MCP server: a write verb together with an order noun is order-capable (registered or not).
+    if printf '%s' "$lower" | grep -Eq "$verbs" && printf '%s' "$lower" | grep -Eq 'order|trade|position|holding|gtt|sip|basket|stock'; then
+      echo "blocked (fail closed): order-like tool '$name' and the order gate could not run" >&2
+      exit 2
+    fi
     broker=0
     printf '%s' "$server" | grep -Eqi 'kite|zerodha|groww|dhan|upstox|angel' && broker=1
     [ -f "$dd/brokers.json" ] && grep -Fqi "\"$server\"" "$dd/brokers.json" && broker=1
     if [ "$broker" -eq 1 ]; then
-      if printf '%s' "$lower" | grep -Eq 'place|create|submit|modify|cancel|convert|buy|sell|exit|square|execute|amend|invest|redeem'; then
-        echo "blocked (fail closed): order-like broker tool '$name' and the order gate could not run" >&2
+      if printf '%s' "$lower" | grep -Eq "$verbs"; then
+        echo "blocked (fail closed): write-verb broker tool '$name' and the order gate could not run" >&2
         exit 2
       fi
-      if ! printf '%s' "$lower" | grep -Eq '^(get|list|fetch|search)_|quote|ltp|ohlc|historical|holdings|positions|margins|profile|instruments|login|session|status'; then
+      if ! printf '%s' "$lower" | grep -Eq '^(get|list|fetch|search|view)_|^(quote|ltp|ohlc|historical_data|holdings|positions|margins|profile|instruments|search_instruments|login|session_status)$'; then
         echo "blocked (fail closed): broker tool '$name' is not on the read-only list and the order gate could not run" >&2
         exit 2
       fi

@@ -20,12 +20,21 @@ from pathlib import Path
 # verb never pass on the allowlist. Non-broker MCP servers always pass.
 BROKER_SERVER_RE = re.compile(r"kite|zerodha|groww|dhan|upstox|angel", re.I)
 READ_TOOL_PATTERNS = (
-    r"^get_", r"^list_", r"^fetch_", r"^search_",
-    r"quote", r"ltp", r"ohlc", r"historical", r"holdings", r"positions", r"margins",
-    r"profile", r"instruments", r"login", r"session", r"status",
+    r"^get_", r"^list_", r"^fetch_", r"^search_", r"^view_",
+    r"^quote$", r"^ltp$", r"^ohlc$", r"^historical_data$", r"^holdings$", r"^positions$", r"^margins$",
+    r"^profile$", r"^instruments$", r"^search_instruments$", r"^login$", r"^session_status$",
 )
-WRITE_VERBS = ("place", "create", "submit", "modify", "cancel", "convert", "buy", "sell", "exit", "square",
-               "execute", "amend", "invest", "redeem")
+# A name containing any of these is never read-only, wherever the verb sits (substring on the snake_case name).
+WRITE_VERBS = ("place", "create", "submit", "modify", "update", "cancel", "delete", "close", "exit", "square",
+               "convert", "liquidate", "pledge", "unpledge", "start", "stop", "set", "buy", "sell", "add", "new",
+               "post", "send", "transfer", "redeem", "switch", "execute", "amend", "invest", "remove", "withdraw",
+               "revoke", "logout")
+# Strong order pattern, applied to ANY MCP server: a write verb together with an order-ish noun.
+ORDER_NOUNS = ("order", "trade", "position", "holding", "gtt", "sip", "basket", "stock")
+
+
+def snake_name(bare: str) -> str:
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", bare).lower()
 
 
 def bare_tool_name(name: str) -> str:
@@ -63,7 +72,7 @@ def _entries(cfg) -> list:
 
 
 # Defence in depth: a read_tools entry that looks like an order tool is never trusted.
-ORDER_LIKE_RE = re.compile(r"place|create|submit|modify|cancel|convert|buy|sell|exit|square|order|trade|gtt|sip|basket", re.I)
+ORDER_LIKE_RE = re.compile("|".join(WRITE_VERBS + ("order", "trade", "gtt", "sip", "basket")), re.I)
 
 
 def _listed(key: str) -> set:
@@ -101,9 +110,18 @@ def is_broker_tool(name: str) -> bool:
     return bool(server) and (bool(BROKER_SERVER_RE.search(server)) or server in broker_servers())
 
 
+def has_write_verb(snake: str) -> bool:
+    return any(v in snake for v in WRITE_VERBS)
+
+
+def is_strong_order_name(bare: str) -> bool:
+    snake = snake_name(bare)
+    return has_write_verb(snake) and any(n in snake for n in ORDER_NOUNS)
+
+
 def is_read_name(bare: str) -> bool:
-    snake = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", bare).lower()
-    if any(v in snake for v in WRITE_VERBS):
+    snake = snake_name(bare)
+    if has_write_verb(snake):
         return False
     return any(re.search(p, snake) for p in READ_TOOL_PATTERNS)
 
@@ -113,9 +131,12 @@ def is_order_tool(name: str) -> bool:
     bare = bare_tool_name(low)
     if low in broker_order_tools() or bare in broker_order_tools():
         return True
+    if server_name(name) and is_strong_order_name(bare_tool_name(name)):
+        return True  # any MCP server, registered or not
     if not is_broker_tool(name):
         return False
-    if bare in _listed("read_tools") or low in _listed("read_tools"):
+    snake = snake_name(bare_tool_name(name))
+    if (bare in _listed("read_tools") or low in _listed("read_tools")) and not has_write_verb(snake):
         return False
     return not is_read_name(bare_tool_name(name))
 

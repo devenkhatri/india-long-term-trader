@@ -102,7 +102,8 @@ def test_c2_sh_fallback_is_superset_of_python_order_detection(tmp_path):
     import re
     from engine.hooks import order_gate
     script = (ROOT / "engine" / "hooks" / "run_hook.sh").read_text()
-    pat = re.search(r"grep -Eq '([^']*place[^']*)'", script).group(1)
+    verbs = re.search(r"verbs='([^']*)'", script).group(1).split("|")
+    assert tuple(verbs) == order_gate.WRITE_VERBS
     names = ["place_order", "create_order", "submit_order", "execute_order", "BuyStock", "sellStock",
              "convert_position", "place_gtt", "cancel_order", "exit_position", "orders_create", "modify_order",
              "create_basket", "invest_mutual_fund", "square_off_position", "amend_order", "sell_stock",
@@ -233,3 +234,30 @@ def test_i1_guard_blocks_unparseable_input(tmp_path):
     env = {**os.environ, "INVEST_DATA_DIR": str(tmp_path)}
     r = subprocess.run([os.sys.executable, "-I", str(GUARD)], input="junk", capture_output=True, text=True, env=env)
     assert r.returncode == 2
+
+
+I1_NAMES = ["close_positions", "close_all_positions", "liquidate_holdings", "pledge_holdings",
+            "update_order_status", "sip_status_update", "start_sip_session"]
+
+
+@pytest.mark.parametrize("n", I1_NAMES)
+def test_final_i1_sh_fallback_blocks_write_names_on_broker(n, tmp_path):
+    r = run(GATE_CMD, pre("mcp__kite__" + n), bare_env(tmp_path))
+    assert r.returncode == 2, (n, r.stderr)
+
+
+def test_final_i1_sh_fallback_blocks_unregistered_custom_server_strong_names(tmp_path):
+    for n in ("mcp__customname__place_order", "mcp__customname__close_positions", "mcp__x__liquidate_holdings"):
+        assert run(GATE_CMD, pre(n), bare_env(tmp_path)).returncode == 2, n
+    for n in ("mcp__gmail__send_message", "mcp__x__create_draft", "mcp__kite__get_positions"):
+        assert run(GATE_CMD, pre(n), bare_env(tmp_path)).returncode == 0, n
+
+
+def test_final_i1_sh_fallback_never_looser_than_python(tmp_path):
+    from engine.hooks import order_gate
+    for n in I1_NAMES + ["get_positions", "get_holdings", "PlaceOrder", "frobnicate", "view_profile", "quote",
+                         "set_alert", "get_settings", "login", "logout"]:
+        for server in ("kite", "customname"):
+            full = f"mcp__{server}__{n}"
+            if order_gate.is_order_tool(full):
+                assert run(GATE_CMD, pre(full), bare_env(tmp_path)).returncode == 2, full

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from engine import brokers
+from engine.hooks.capture_prompt import write_last_prompt
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,6 +49,7 @@ def test_default_data_broker_first_registered():
 def test_remove():
     reg("upstox", capabilities=["read"], order_tools=[])
     reg("groww")
+    write_last_prompt(brokers.store.data_dir(), "yes, remove upstox", "s1")
     brokers.remove("upstox")
     assert "upstox" not in brokers.load()["brokers"]
     assert brokers.default_data_broker() == "groww"
@@ -111,7 +113,60 @@ def test_cli_roundtrip(capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["data"]["brokers"]["dhan"]["read_tools"] == ["get_holdings", "get_positions"]
     assert out["data"]["default_data_broker"] == "dhan"
+    write_last_prompt(brokers.store.data_dir(), "yes, remove dhan", "s1")
     main(["broker-remove", "--name", "dhan"])
     capsys.readouterr()
     main(["broker-list"])
     assert json.loads(capsys.readouterr().out)["data"]["brokers"] == {}
+
+
+def _says(text, ts=None):
+    return write_last_prompt(brokers.store.data_dir(), text, "s1", ts)
+
+
+def test_final_i2_remove_requires_owner_phrase():
+    reg("trading")
+    with pytest.raises(ValueError):  # no owner message at all
+        brokers.remove("trading")
+    for bad in ("remove trading", "yes, remove other", "yes, remove trading now"):
+        _says(bad)
+        with pytest.raises(ValueError):
+            brokers.remove("trading")
+        assert "trading" in brokers.load()["brokers"]
+    _says("yes, remove trading", ts="2020-01-01T00:00:00+00:00")  # stale
+    with pytest.raises(ValueError):
+        brokers.remove("trading")
+    _says("yes, remove trading")
+    brokers.remove("trading")
+    assert "trading" not in brokers.load()["brokers"]
+    reg("trading")  # re-added; the same message cannot be reused (one use)
+    with pytest.raises(ValueError):
+        brokers.remove("trading")
+    assert "trading" in brokers.load()["brokers"]
+
+
+def test_final_i2_remove_cli_without_phrase_fails():
+    from engine.cli import main
+    reg("trading")
+    with pytest.raises(SystemExit):
+        main(["broker-remove", "--name", "trading"])
+    assert "trading" in brokers.load()["brokers"]
+
+
+def test_final_i2_server_rename_requires_owner_phrase():
+    reg("groww")
+    with pytest.raises(ValueError):
+        reg("groww", server_name="something-else")
+    assert brokers.load()["brokers"]["groww"]["server_name"] == "groww"
+    _says("yes, remove groww")  # wrong phrase for an update
+    with pytest.raises(ValueError):
+        reg("groww", server_name="something-else")
+    _says("yes, update groww")
+    reg("groww", server_name="something-else")
+    assert brokers.load()["brokers"]["groww"]["server_name"] == "something-else"
+
+
+def test_final_i2_first_register_and_same_server_refresh_need_no_phrase():
+    reg("groww")
+    reg("groww", read_tools=["get_holdings", "get_positions"])  # same server_name: refresh
+    assert brokers.load()["brokers"]["groww"]["read_tools"] == ["get_holdings", "get_positions"]

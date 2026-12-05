@@ -6,14 +6,27 @@ SECURITY: read_tools may never contain order-like names (the gate ignores them t
 """
 import argparse
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from engine import store
+from engine import orders, store
 from engine.cli import command, emit, fail
 
 FILE = "brokers.json"
 CAPABILITIES = {"read", "place_equity_order", "place_mf_order"}
-ORDER_LIKE_RE = re.compile(r"place|create|submit|modify|cancel|convert|buy|sell|exit|square|order|trade|gtt|sip|basket", re.I)
+# Keep WRITE_VERBS equal to order_gate.WRITE_VERBS (a test checks).
+WRITE_VERBS = ("place", "create", "submit", "modify", "update", "cancel", "delete", "close", "exit", "square",
+               "convert", "liquidate", "pledge", "unpledge", "start", "stop", "set", "buy", "sell", "add", "new",
+               "post", "send", "transfer", "redeem", "switch", "execute", "amend", "invest", "remove", "withdraw",
+               "revoke", "logout")
+ORDER_LIKE_RE = re.compile("|".join(WRITE_VERBS + ("order", "trade", "gtt", "sip", "basket")), re.I)
+CONFIRM_MAX_AGE = timedelta(minutes=2)
+
+
+def _confirm(verb: str, name: str, reader) -> None:
+    """Owner-typed confirmation `yes, <verb> <name>` taken from the owner's last message (fresh, one use)."""
+    rx = re.compile(r"^\s*yes,?\s+" + verb + r"\s+" + re.escape(name) + r"\s*[.!]?\s*$", re.I)
+    orders._take_owner_prompt(rx, datetime.now(timezone.utc) - CONFIRM_MAX_AGE, reader,
+                              f'exactly "yes, {verb} {name}"')
 
 # Known brokers (spec section 5). Informational: used by the broker-onboard skill.
 KNOWN = {
@@ -42,7 +55,7 @@ def _csv(s) -> list[str]:
 
 
 def register(name: str, server_name: str, url: str, capabilities: list[str],
-             order_tools: list[str], read_tools: list[str]) -> None:
+             order_tools: list[str], read_tools: list[str], *, reader=None) -> None:
     bad_caps = [c for c in capabilities if c not in CAPABILITIES]
     if bad_caps:
         raise ValueError(f"unknown capabilities {bad_caps}; allowed: {sorted(CAPABILITIES)}")
@@ -50,6 +63,10 @@ def register(name: str, server_name: str, url: str, capabilities: list[str],
     if bad:
         raise ValueError(f"read_tools must not contain order-like names; put these in order_tools: {bad}")
     cfg = load()
+    old = cfg["brokers"].get(name)
+    if isinstance(old, dict) and old.get("server_name") != server_name:
+        # Changing which MCP server counts as this broker can switch its order gate off: the owner must type it.
+        _confirm("update", name, reader)
     cfg["brokers"][name] = {
         "server_name": server_name, "url": url, "capabilities": list(capabilities),
         "order_tools": list(order_tools), "read_tools": list(read_tools),
@@ -60,8 +77,10 @@ def register(name: str, server_name: str, url: str, capabilities: list[str],
     store.write_json(FILE, cfg)
 
 
-def remove(name: str) -> None:
+def remove(name: str, *, reader=None) -> None:
     cfg = load()
+    if name in cfg["brokers"]:
+        _confirm("remove", name, reader)
     cfg["brokers"].pop(name, None)
     if cfg.get("default_data_broker") == name:
         cfg["default_data_broker"] = next(iter(cfg["brokers"]), None)
@@ -111,7 +130,10 @@ def _register(argv: list[str]) -> None:
 @command("broker-remove")
 def _remove(argv: list[str]) -> None:
     a = _parser("broker-remove", name=True).parse_args(argv)
-    remove(a.name)
+    try:
+        remove(a.name)
+    except ValueError as e:
+        fail(str(e))
     emit(load())
 
 

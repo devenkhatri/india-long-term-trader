@@ -42,11 +42,19 @@ description: Use when the owner wants to connect, list, re-test, remove or chang
 
 ## Other actions
 - List: `uv run python -m engine broker-list`
-- Re-test: repeat step 4 for that broker. If the server list changed, repeat steps 5 and 6 (register overwrites the entry).
+- Re-test: repeat step 4 for that broker. If the server list changed, repeat steps 5 and 6 (register overwrites the entry). If the MCP server name differs from the registered one, the engine refuses until the owner types the phrase below.
 - Set default data broker: `uv run python -m engine broker-default --name groww`
-- Remove: `uv run python -m engine broker-remove --name upstox`, then tell the owner to run `! claude mcp remove <server_name>` themselves if they also want the connection gone.
+- Remove or change the server name (owner-typed confirmation, because it can switch off the order gate for that server):
+  1. Claude asks, in plain words: "To remove upstox, please type exactly: yes, remove upstox" (or "yes, update upstox" when the server name changes). Claude never types or paraphrases it for the owner, and never runs the command before the owner has typed it.
+  2. After the owner's own message arrives, run `uv run python -m engine broker-remove --name upstox` (or the `broker-register` command with the new `--server-name`). The engine reads the owner's last message; it must be exactly the phrase, typed within the last 2 minutes, and works once.
+  3. If the engine says the message is missing, old or already used, ask the owner to type the phrase again. Do not retry in a loop.
+  4. After a removal, tell the owner to run `! claude mcp remove <server_name>` themselves if they also want the connection gone.
+- First-time registration of a new broker does not need a phrase.
 
 ## Don't
 - Don't run `claude mcp add` or edit `data/brokers.json`.
 - Don't ask for or store API keys, secrets or tokens.
 - Don't place or test orders. Onboarding is read-only.
+- Don't remove a broker or change its server name without the owner typing the exact phrase themselves.
+
+Personal research tool, not SEBI-registered advice.

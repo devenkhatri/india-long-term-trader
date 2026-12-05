@@ -330,7 +330,7 @@ def test_ni1_convert_exit_square_positions_not_read(data_dir):
 
 def test_ni1_non_broker_mcp_passes(data_dir):
     approve(mode="paper")
-    for name in ("mcp__github__create_issue", "mcp__notes__add_order_note", "mcp__claude_ai_Gmail__send_message"):
+    for name in ("mcp__github__create_issue", "mcp__claude_ai_Gmail__send_message"):
         assert run_gate(name, {}, data_dir).returncode == 0, name
 
 
@@ -386,3 +386,66 @@ def test_live_flow_end_to_end_with_fake_broker(data_dir):
     ok = call()
     assert ok.returncode == 0, ok.stderr      # matching call allowed
     blocked(call(), "used")                   # replay blocked
+
+
+# ---- Final review I1 / I2 (R27) ----
+@pytest.mark.parametrize("name", ["close_positions", "close_all_positions", "sip_status_update", "start_sip_session"])
+def test_final_i1_close_positions_blocked(name, data_dir):
+    approve(mode="paper")
+    blocked(run_gate("mcp__kite__" + name, GOOD, data_dir), "paper mode")
+    approve(mode="live", lines=[])
+    assert run_gate("mcp__kite__" + name, GOOD, data_dir).returncode == 2
+
+
+def test_final_i1_liquidate_holdings_blocked(data_dir):
+    approve(mode="paper")
+    blocked(run_gate("mcp__kite__liquidate_holdings", GOOD, data_dir), "paper mode")
+
+
+def test_final_i1_pledge_holdings_blocked(data_dir):
+    approve(mode="paper")
+    for n in ("pledge_holdings", "unpledge_holdings", "transfer_holdings"):
+        blocked(run_gate("mcp__groww__" + n, GOOD, data_dir), "paper mode")
+
+
+def test_final_i1_update_order_status_blocked(data_dir):
+    approve(mode="paper")
+    blocked(run_gate("mcp__dhan__update_order_status", GOOD, data_dir), "paper mode")
+
+
+@pytest.mark.parametrize("name", ["get_positions", "get_holdings", "view_portfolio", "list_holdings", "positions"])
+def test_final_i1_get_positions_passes(name, data_dir):
+    approve(mode="paper")
+    assert run_gate("mcp__kite__" + name, {}, data_dir).returncode == 0
+
+
+def test_final_i1_read_name_must_start_with_read_prefix_or_be_exact(data_dir):
+    approve(mode="paper")
+    for n in ("my_positions", "holdings_dump", "profile_edit", "quote_now"):
+        blocked(run_gate("mcp__kite__" + n, GOOD, data_dir), "paper mode")
+
+
+def test_final_i1_registry_read_tool_with_write_verb_not_trusted(data_dir):
+    approve(mode="paper")
+    (data_dir / "brokers.json").write_text(json.dumps({"acme": {"read_tools": ["reset_view"]}}))
+    blocked(run_gate("mcp__acme__reset_view", {}, data_dir), "paper mode")
+
+
+def test_final_i2_unregistered_custom_place_order_blocked(data_dir):
+    approve(mode="paper")
+    for n in ("mcp__customname__place_order", "mcp__customname__close_positions", "mcp__trading__liquidate_holdings",
+              "mcp__stocks__PlaceOrder", "mcp__x__update_order_status"):
+        blocked(run_gate(n, GOOD, data_dir), "paper mode")
+
+
+def test_final_i2_non_broker_tools_without_order_nouns_pass(data_dir):
+    approve(mode="paper")
+    for n in ("mcp__gmail__send_message", "mcp__x__create_draft", "mcp__github__create_issue",
+              "mcp__claude_ai_Gmail__send_message"):
+        assert run_gate(n, {}, data_dir).returncode == 0, n
+
+
+def test_final_rules_and_brokers_verbs_match_gate():
+    from engine import brokers
+    from engine.hooks import order_gate
+    assert brokers.WRITE_VERBS == order_gate.WRITE_VERBS
