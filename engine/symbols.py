@@ -18,6 +18,8 @@ SME_SUFFIXES = ("-SM", "-ST")
 _FUZZY_CUTOFF = 0.6
 _MAX_CANDIDATES = 5
 _STOP = {"limited", "ltd", "the", "of", "and", "co", "company"}
+_NAME_STOP = _STOP | {"lt"}  # Kite truncates "LTD" to "LT" in some names
+_ETF_RE = re.compile(r"etf|bees|inav")
 
 
 def _download() -> str:
@@ -77,6 +79,30 @@ def _tokens(s: str) -> list[str]:
     return [t for t in re.sub(r"[^a-z0-9]+", " ", s.lower()).split() if t not in _STOP]
 
 
+def _is_etf(row: dict) -> bool:
+    sym = row["symbol"].upper()
+    return bool(_ETF_RE.search(row["name"].lower())) or sym.endswith(("ETF", "IETF", "BEES"))
+
+
+def _name_tokens(s: str) -> list[str]:
+    return [t for t in re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).split() if t not in _NAME_STOP]
+
+
+def names_match(a: str, b: str) -> bool:
+    """True when two company names are the same after dropping LTD/LIMITED/punctuation. A token may be a
+    Kite abbreviation of the other ("SERV" vs "SERVICES") when the shorter one has 3+ letters."""
+    ta, tb = _name_tokens(a), _name_tokens(b)
+    if not ta or len(ta) != len(tb):
+        return False
+    for x, y in zip(ta, tb):
+        if x == y:
+            continue
+        short, long_ = sorted((x, y), key=len)
+        if len(short) < 3 or not long_.startswith(short):
+            return False
+    return True
+
+
 def _yf_ticker(symbol: str) -> str:
     for x in SME_SUFFIXES:
         if symbol.endswith(x):
@@ -114,6 +140,13 @@ def _resolve_rows(q: str, rows: list[dict]) -> dict:
     qt = _tokens(q)
     if not qt:
         return _result("not_found")
+    # An exact company-name match (ignoring LTD/LIMITED/punctuation/Kite abbreviations) wins outright;
+    # when ETFs share the name, the ordinary company wins.
+    named = [r for r in rows if names_match(q, r["name"])]
+    if len(named) > 1:
+        named = [r for r in named if not _is_etf(r)] or named
+    if len(named) == 1:
+        return _result("ok", named[0])
     # Name match: every query token is a prefix of some name token (or the symbol).
     hits = []
     for r in rows:
@@ -124,6 +157,7 @@ def _resolve_rows(q: str, rows: list[dict]) -> dict:
     if len(hits) == 1:
         return _result("ok", hits[0])
     if hits:
+        hits.sort(key=_is_etf)  # companies before ETFs (stable)
         return _result("ambiguous", candidates=hits[:_MAX_CANDIDATES * 2])
     # Fuzzy fallback (typos): always ambiguous, never auto-picked.
     qn = " ".join(qt)

@@ -8,7 +8,8 @@ from typing import Callable
 
 from engine import cli, fundamentals, profile, rules, store, universe
 
-EXCLUDED_VERDICTS = {"Avoid", "Wait", "Better alternatives exist"}
+STOCK_OK = {"Buy now", "Buy in parts"}
+FUND_OK = {"Good core fund", "Good satellite fund"}
 BAND_ORDER = {"Cheap": 0, "Fair": 1, "Expensive": 2, "Very expensive": 3}
 DISCLAIMER = "Personal research tool, not SEBI-registered advice."
 
@@ -71,7 +72,22 @@ def plan(amount: float, mode: str, band: str, candidates: list[dict], holdings: 
         raise ValueError("amount must be positive")
     alloc = profile.limits(band)
     warnings: list[str] = []
-    ok = [c for c in candidates if c.get("verdict") not in EXCLUDED_VERDICTS]
+    ok = []
+    for c in candidates:
+        v, label = c.get("verdict"), c.get("symbol") or c.get("name") or c.get("code")
+        allowed = STOCK_OK if c.get("kind") == "stock" else FUND_OK
+        if v not in allowed:
+            if v not in ("Avoid", "Wait", "Better alternatives exist"):
+                warnings.append(f"{label} left out: verdict is {v or 'missing'}, not one of "
+                                f"{', '.join(sorted(allowed))}. Run stock-check or fund-check first.")
+            continue
+        if c.get("kind") == "etf" and c.get("poor_buy") is not False:
+            why = ("a poor buy right now (premium or thin volume)" if c.get("poor_buy")
+                   else "not checked for premium and volume (run etf-check)")
+            warnings.append(f"ETF {label} left out: {why}. Prefer an index fund of the same index; "
+                            "if you still buy the ETF, use a limit order.")
+            continue
+        ok.append(c)
     cores = [c for c in ok if c["kind"] in ("fund", "etf")]
     stocks = [c for c in ok if c["kind"] == "stock"]
 

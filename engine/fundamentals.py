@@ -1,4 +1,5 @@
 """Business-quality and valuation scoring from the source-agnostic fundamentals dict."""
+import re
 from statistics import median
 
 from engine import rules
@@ -69,7 +70,7 @@ def _roa(f):
     if not vals:
         return _check(None, None, "insufficient data")
     avg = sum(vals) / len(vals)
-    mn = rules.get("quality.bank_roa_min")
+    mn = rules.get("quality.nbfc_roa_min" if f.get("financial_type") == "nbfc" else "quality.bank_roa_min")
     return _check(avg, avg >= mn, f"average ROA {avg:.2f}% vs min {mn}%")
 
 
@@ -83,7 +84,24 @@ def _gnpa_trend(f):
                   f"GNPA {latest}% now vs {earlier}% {k} years earlier")
 
 
+INSURER_NOTE = "insurers need sector-specific metrics (not supported)"
+UNCLASSIFIED_NOTE = "could not classify the business (industry lookup failed): quality not judged"
+
+
+def _unjudged(f, name, note):
+    pledge = _pledge(f)
+    if pledge["pass"] is None:
+        pledge["note"] = "pledge not verified"
+    checks = {name: _check(None, None, note), "pledge": pledge}
+    overall = False if pledge["pass"] is False else None
+    return {"pass": overall, "checks": checks, "confidence": "low"}
+
+
 def business_quality(f: dict) -> dict:
+    if f.get("is_financial", False) is None:
+        return _unjudged(f, "classification", UNCLASSIFIED_NOTE)
+    if f.get("is_financial") and f.get("financial_type") == "insurer":
+        return _unjudged(f, "insurer", INSURER_NOTE)
     if f.get("is_financial"):
         checks = {
             "roce_consistency": _na(),
@@ -122,8 +140,17 @@ def business_quality(f: dict) -> dict:
     return {"pass": overall, "checks": checks, "confidence": confidence}
 
 
-def is_cyclical(industry) -> bool:
-    return bool(industry) and industry in rules.get("cyclical.sectors")
+def is_cyclical(industry, sector=None, name=None) -> bool:
+    """True when the yfinance industry/sector or the Screener company name marks a cyclical business."""
+    exact = {x.lower() for x in rules.get("cyclical.sectors") + rules.get("cyclical.industry_exact")}
+    kws = [re.compile(r"\b" + re.escape(k.lower())) for k in rules.get("cyclical.industry_keywords")]
+    for text in (industry, sector, name):
+        t = (text or "").strip().lower()
+        if not t:
+            continue
+        if t in exact or any(k.search(t) for k in kws):
+            return True
+    return False
 
 
 def _eps_growth_pct(f):
@@ -140,24 +167,33 @@ def _latest(values):
 
 def _cyclical_valuation(f):
     out = {"band": "Cycle-based", "pe": f.get("pe_current"), "pb_vs_10y_range_pct": None,
-           "margin_vs_10y_avg_pct": None, "late_cycle": None}
+           "margin_vs_10y_avg_pct": None, "late_cycle": None, "warnings": []}
+    pe = f.get("pe_current")
+    if pe is not None and pe <= 0:
+        out["warnings"].append("PE is negative (loss-making year): PE cannot be used; judged on P/B and margins")
     n = rules.get("cyclical.margin_years")
     margins = [op / s for op, s in zip(_tail(f.get("operating_profit"), n), _tail(f.get("sales"), n))
                if op is not None and s]
+    signals = []
     if margins:
         avg = sum(margins) / len(margins)
         if avg > 0:
             ratio = margins[-1] / avg
             out["margin_vs_10y_avg_pct"] = ratio * 100
-            out["late_cycle"] = ratio > rules.get("cyclical.late_cycle_margin_ratio")
+            signals.append(ratio > rules.get("cyclical.late_cycle_margin_ratio"))
     pbh, price, bv = _valid(f.get("pb_history")), f.get("price"), f.get("book_value_per_share")
     if pbh and price is not None and bv and bv > 0 and max(pbh) > min(pbh):
         out["pb_vs_10y_range_pct"] = (price / bv - min(pbh)) / (max(pbh) - min(pbh)) * 100
+        signals.append(out["pb_vs_10y_range_pct"] >= rules.get("cyclical.pb_late_cycle_pct"))
+    else:
+        out["warnings"].append("book value or P/B history not available: P/B range not used")
+    if signals:
+        out["late_cycle"] = any(signals)
     return out
 
 
 def valuation(f: dict) -> dict:
-    if is_cyclical(f.get("industry")):
+    if is_cyclical(f.get("industry"), f.get("sector"), f.get("name")):
         return _cyclical_valuation(f)
     out = {"band": "Insufficient data", "pe": f.get("pe_current"), "pe_median_10y": None,
            "ratio": None, "peg": None, "fair_pe_level": None, "fair_price": None}

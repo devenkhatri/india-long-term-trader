@@ -36,16 +36,21 @@ def stock_verdict(quality, valuation, trend, market_mood, red_flags, results=Non
         return _avoid(["The business fails our basic quality checks"], [])
 
     healthy = trend.get("trend") == "healthy"
-    stressed = market_mood == "Stressed"
+    # Anything but Calm/Cautious/Opportunity (Stressed, Unknown, missing) is never read as a calm market.
+    stressed = market_mood not in ("Calm", "Cautious", "Opportunity")
+    market_why = "market is stressed" if market_mood == "Stressed" else "market data is unavailable"
     band = valuation.get("band")
     wait_trigger = None
     origin = None  # why the verdict is Wait: data / valuation / cycle / trend
 
+    priced = {"Cheap": "Cheap against its own history",
+              "Cycle-based": "Profits are not at the top of the business cycle"}.get(band, "Fairly priced")
+
     def follow_trend():
         if healthy and not stressed:
-            return BUY_NOW, ["Fairly priced, the price trend is healthy and the market is calm"]
-        why = "market is stressed" if stressed else "price trend is not clearly healthy"
-        return PARTS, [f"Fairly priced, but the {why}, so buy in small parts"]
+            return BUY_NOW, [f"{priced}, the price trend is healthy and the market is {(market_mood or '').lower()}"]
+        why = market_why if stressed else "price trend is not clearly healthy"
+        return PARTS, [f"{priced}, but the {why}, so buy in small parts"]
 
     if quality.get("pass") is None:
         verdict, origin = WAIT, "data"

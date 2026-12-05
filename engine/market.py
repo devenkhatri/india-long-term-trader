@@ -21,6 +21,8 @@ def advice(mood_name: str) -> str:
 
 def mood(inputs: dict) -> str:
     """Pure. inputs: nifty (price_health dict), vix, nifty_pe, nifty_pe_5y_avg (any may be None)."""
+    if not inputs.get("nifty"):
+        return "Unknown"  # no Nifty data: never read missing data as a calm market
     n = inputs.get("nifty") or {}
     vix, pe, avg = inputs.get("vix"), inputs.get("nifty_pe"), inputs.get("nifty_pe_5y_avg")
     vix_max, dd_max = rules.get("market.vix_stress"), rules.get("market.drawdown_pct")
@@ -85,10 +87,12 @@ def snapshot(overrides: dict | None = None, use_cache: bool = True) -> dict:
     if snap["fii_net_cr_5d"] is None or snap["dii_net_cr_5d"] is None:
         warnings.append("FII/DII 5-day net flows not supplied")
     if nifty is None:
-        warnings.append("Nifty history unavailable: mood defaults to Calm")
+        warnings.append("Nifty history unavailable: market mood is Unknown (treated as not calm)")
     snap["mood"] = mood(snap)
     snap["deploy_advice"] = advice(snap["mood"])
     snap["warnings"] = warnings
+    if nifty is None:
+        return snap  # do not cache a failed fetch
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(snap, default=str), encoding="utf-8")

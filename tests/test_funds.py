@@ -145,5 +145,5 @@ def test_cli_fund_check_by_code(fake_amfi, monkeypatch, capsys):
     cli.COMMANDS["fund-check"](["120717", "--index", "--expense-ratio", "0.2", "--category-quartile", "1"])
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["data"]["fund"]["plan"] == "direct"
-    assert out["data"]["verdict"] == "Better alternatives exist"  # no benchmark -> no tracking error
+    assert out["data"]["verdict"] == "Insufficient data"  # no benchmark -> no tracking error (T13)
     assert any("no benchmark" in w for w in out["warnings"])

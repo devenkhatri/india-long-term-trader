@@ -33,13 +33,43 @@ def _pledge_jump(text: str) -> str | None:
     return None
 
 
+def _clauses(text: str) -> list[str]:
+    return [c for c in re.split(rules.get("news.clause_split"), text, flags=re.I) if c.strip()]
+
+
+def _word_gap(text: str, a: tuple[int, int], b: tuple[int, int]) -> int:
+    """Words between two spans (0 when they touch or overlap)."""
+    (s1, e1), (s2, e2) = sorted([a, b])
+    return 0 if s2 <= e1 else len(text[e1:s2].split())
+
+
+def _serious_in_clause(clause: str) -> str | None:
+    """First serious pattern with a match not cancelled by a negation next to it (same clause)."""
+    window = rules.get("news.negation_window_words")
+    negs = [m.span() for p in rules.get("news.not_serious_patterns")
+            for m in re.finditer(p, clause, re.I | re.S)]
+    for p in rules.get("news.serious_patterns"):
+        for m in re.finditer(p, clause, re.I | re.S):
+            if not any(_word_gap(clause, m.span(), n) <= window for n in negs):
+                return p
+    return None
+
+
+def _serious(text: str) -> str | None:
+    for clause in _clauses(text):
+        hit = _serious_in_clause(clause)
+        if hit:
+            return hit
+        if not _search(rules.get("news.not_serious_patterns"), clause) and (pj := _pledge_jump(clause)):
+            return pj
+    return None
+
+
 def _classify_one(it: dict) -> dict:
     text = f"{it.get('title') or ''}. {it.get('summary') or ''}"
     label, severity, route, rule = "Neutral", None, None, None
 
-    serious = None
-    if not _search(rules.get("news.not_serious_patterns"), text):
-        serious = _search(rules.get("news.serious_patterns"), text) or _pledge_jump(text)
+    serious = _serious(text)
     if serious:
         label, severity, rule = "Red flag", "serious", serious
     else:
@@ -49,7 +79,17 @@ def _classify_one(it: dict) -> dict:
             route, rule = "results-analyst", m
         elif (m := _search(rules.get("news.positive_patterns"), text)):
             label, rule = "Positive", m
-    return {**it, "label": label, "severity": severity, "route": route, "matched_rule": rule}
+    out = {**it, "label": label, "severity": severity, "route": route, "matched_rule": rule}
+    # Claude may raise (never lower) severity when it read a clear regulatory/fraud action the patterns missed.
+    if (it.get("raised_by") == "claude" and it.get("severity") == "serious"
+            and str(it.get("raise_reason") or "").strip() and severity != "serious"):
+        out.update(label="Red flag", severity="serious", route=None,
+                   matched_rule=f"raised by Claude: {str(it['raise_reason']).strip()}")
+    elif it.get("raised_by") == "claude" and severity != "serious":
+        out.pop("raised_by", None)
+    if severity == "serious" and it.get("raised_by") == "claude":
+        out["raised_by"] = "claude"
+    return out
 
 
 def _norm_title(t: str) -> str:

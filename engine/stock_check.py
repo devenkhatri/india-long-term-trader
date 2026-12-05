@@ -67,18 +67,25 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
     trend = technicals.price_health(df, nifty)
     data_date = df.index[-1].date().isoformat()
 
-    mkt = d["market"](market_overrides or {})
-    mood = mkt.get("mood", "Calm")
+    try:
+        mkt = d["market"](market_overrides or {})
+        mood = mkt.get("mood") or "Unknown"
+        mwarn = list(mkt.get("warnings") or [])
+    except Exception as e:
+        mood, mwarn = "Unknown", [f"market data unavailable: {e}"]
+    if mood == "Unknown":
+        missing.append("market data unavailable: mood is Unknown and is treated as not calm")
+        missing.extend(f"market: {w}" for w in mwarn)
     nws = _news(news_file)
     if not news_file:
-        missing.append("news not searched")
+        missing.append("news not checked")
     flags = nws["red_flags"]
 
     st = d["status"](sym)
     sme_warning = SME_TEXT if r.get("sme") else None
     out = {"status": "ok", "symbol": sym, "name": name, "trend": trend, "news": nws, "market_mood": mood,
            "price": price, "data_date": data_date, "sme_warning": sme_warning, "peers": [],
-           "peers_note": None, "quality": None, "valuation": None, "results": None, "instruction": None}
+           "fundamentals_as_of": None, "peers_note": None, "quality": None, "valuation": None, "results": None, "instruction": None}
 
     if not st.get("exists"):
         out["status"] = "needs_export"
@@ -91,6 +98,7 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
     else:
         if st.get("stale"):
             missing.append(f"Screener export is stale (dated {st.get('file_date')})")
+        out["fundamentals_as_of"] = st.get("file_date")
         f = d["load"](sym)
         if pledge_pct is not None:
             f["pledge_pct"] = pledge_pct
@@ -98,6 +106,8 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
             missing.append("pledge not verified")
         out["quality"] = fundamentals.business_quality(f)
         out["valuation"] = fundamentals.valuation(f)
+        missing.extend(f"valuation: {w}" for w in out["valuation"].get("warnings", []))
+        missing.extend(f"fundamentals: {w}" for w in f.get("warnings", []) if "classify" in w)
         lq = json.loads(Path(latest_quarter_file).read_text(encoding="utf-8")) if latest_quarter_file else None
         try:
             if deps and "results" in deps:
@@ -125,6 +135,10 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
         out["peers"] = d["peers_table"]([sym] + list(pf))
         out["peers_note"] = peers.note(pf, sym)
 
+    if not news_file and v["verdict"] == "Buy now":
+        v = {**v, "verdict": "Buy in parts", "wait_trigger": None,
+             "overrides": v["overrides"] + ["news_not_checked"],
+             "reasons": v["reasons"] + ["News was not checked, so this is capped at buying in small parts"]}
     if sme_warning and v["verdict"] in BUYS:
         v = {**v, "verdict": "Wait", "wait_trigger": None, "overrides": v["overrides"] + ["sme_not_recommended"],
              "reasons": v["reasons"] + ["SME-platform stocks are never recommended"]}
@@ -174,6 +188,6 @@ def _cmd(argv: list[str]) -> None:
         cli.fail(str(e))
         return
     warns = [f"missing: {m}" for m in out.get("missing", [])]
-    cli.emit(out, sources=[{"name": "Screener.in export (owner file)", "url": "", "as_of": None},
+    cli.emit(out, sources=[{"name": "Screener.in export (owner file)", "url": "", "as_of": out.get("fundamentals_as_of")},
                            {"name": "yfinance prices", "url": "https://finance.yahoo.com",
                             "as_of": out.get("data_date")}], warnings=warns)

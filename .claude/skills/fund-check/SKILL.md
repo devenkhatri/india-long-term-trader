@@ -29,7 +29,7 @@ description: Use when the owner asks "is this mutual fund good", "check this ind
    Without an iNAV the engine decides on traded value only and warns.
 
 ## Output
-Line 1: the verdict exactly as the engine returns it (Good core fund / Good satellite fund / Better alternatives exist / Avoid), plus the fund name and plan.
+Line 1: the verdict exactly as the engine returns it (Good core fund / Good satellite fund / Better alternatives exist / Insufficient data / Avoid). "Insufficient data" means a benchmark or the plan is missing, not that the fund is bad: say what is missing and how to supply it, plus the fund name and plan.
 Then 3-5 plain-English bullets: 3 and 5 year returns vs benchmark, how often it beat the benchmark over 3-year windows, cost (expense ratio and quartile), tracking error for index funds, concentration in top holdings. For an ETF: premium or discount to iNAV and daily traded value.
 If the verdict is "Better alternatives exist", name the alternative: the direct plan of the same scheme, or a low-cost direct Nifty 50 index fund. If an ETF is a poor buy, suggest the equivalent index fund instead.
 Finish with the data date (`metrics.nav_date`), sources (AMFI, mfapi.in, plus where you got expense ratio and AUM), engine warnings in one line, and: Personal research tool, not SEBI-registered advice.

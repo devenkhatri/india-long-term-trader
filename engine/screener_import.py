@@ -10,14 +10,13 @@ from pathlib import Path
 
 import openpyxl
 
-from engine import cli, rules, store
+from engine import cli, rules, store, symbols
 
 SHEET = "Data Sheet"
 _HEADERS = {"META": "meta", "PROFIT & LOSS": "pl", "QUARTERS": "q", "BALANCE SHEET": "bs",
             "CASH FLOW:": "cf", "PRICE:": "price", "DERIVED:": "derived"}
 _EXPENSE_ROWS = ["Raw Material Cost", "Change in Inventory", "Power and Fuel", "Other Mfr. Exp",
                  "Employee Cost", "Selling and admin", "Other Expenses"]
-_FIN_WORDS = ("bank", "credit", "capital markets", "insurance", "financial")
 
 
 def screener_dir() -> Path:
@@ -27,16 +26,30 @@ def screener_dir() -> Path:
 
 
 def _default_resolver(query):
-    from engine import symbols
     return symbols.resolve(query)
 
 
-def default_industry_lookup(symbol: str, yf_ticker: str | None = None) -> tuple[str, bool]:
+def default_industry_lookup(symbol: str, yf_ticker: str | None = None) -> tuple[str, bool, str]:
+    """Returns (industry, is_financial, sector). Raises when yfinance cannot be reached."""
     import yfinance as yf
     info = yf.Ticker(yf_ticker or f"{symbol}.NS").info or {}
     sector, industry = info.get("sector") or "", info.get("industry") or ""
-    fin = sector == "Financial Services" and any(w in industry.lower() for w in _FIN_WORDS)
-    return industry, fin
+    if not sector and not industry:
+        raise ValueError("yfinance returned no sector or industry")
+    fin = sector == "Financial Services" and any(w in industry.lower() for w in rules.get("financial.industry_keywords"))
+    return industry, fin, sector
+
+
+def financial_type(industry: str, company_name: str | None = None) -> str:
+    """bank | insurer | nbfc (NBFCs, capital markets, asset managers). Only called for financials."""
+    ind = (industry or "").lower()
+    if any(k in ind for k in rules.get("financial.insurer_keywords")):
+        return "insurer"
+    if any(k in ind for k in rules.get("financial.bank_keywords")):
+        return "bank"
+    if not ind and company_name and any(k in company_name.lower() for k in rules.get("financial.bank_keywords")):
+        return "bank"
+    return "nbfc"
 
 
 def _company_name(path: Path) -> str | None:
@@ -58,7 +71,15 @@ def _resolves_to(resolver, text, symbol) -> bool:
         r = resolver(text)
     except Exception:
         return False
-    return bool(r) and r.get("status") == "ok" and (r.get("symbol") or "").upper() == symbol.upper()
+    if not r:
+        return False
+    if r.get("status") == "ok":
+        return (r.get("symbol") or "").upper() == symbol.upper()
+    if r.get("status") == "ambiguous":
+        # Several candidates: accept only when the symbol is among them and its own name equals the text.
+        return any((c.get("symbol") or "").upper() == symbol.upper() and symbols.names_match(text, c.get("name"))
+                   for c in r.get("candidates") or [])
+    return False
 
 
 def find_file(symbol: str, directory=None, resolver=None) -> Path | None:
@@ -211,6 +232,11 @@ def parse(path: Path, symbol: str, industry_lookup=None, yf_ticker=None) -> dict
     eps = [None if np_[i] is None or not shares[i] else np_[i] / shares[i] for i in range(n)]
     pe_hist = [price_hist[i] / eps[i] if price_hist[i] is not None and eps[i] and eps[i] > 0 else None
                for i in range(n)]
+    # Book value per share = (share capital + reserves) / adjusted shares; P/B history = price / BVPS.
+    bvps_hist = [None if equity[i] is None or not shares[i] else equity[i] / shares[i] for i in range(n)]
+    pb_hist = [price_hist[i] / bvps_hist[i] if price_hist[i] is not None and bvps_hist[i] and bvps_hist[i] > 0
+               else None for i in range(n)]
+    bvps = next((b for b in reversed(bvps_hist) if b is not None), None)
 
     meta = {lab.lower(): vals for lab, vals in (s.get("meta") or [])}
 
@@ -227,13 +253,16 @@ def parse(path: Path, symbol: str, industry_lookup=None, yf_ticker=None) -> dict
     pe_cur = cur_price / latest_eps if cur_price is not None and latest_eps and latest_eps > 0 else None
 
     name = _company_name(path)
+    sector = ""
     try:
         lookup = industry_lookup or (lambda sym: default_industry_lookup(sym, yf_ticker))
-        industry, is_fin = lookup(symbol)
+        got = lookup(symbol)
+        industry, is_fin = got[0], got[1]
+        sector = got[2] if len(got) > 2 else ""
     except Exception as e:  # network/yfinance trouble must not break the import
-        industry = ""
-        is_fin = bool(name and "bank" in name.lower())
-        w.append(f"industry lookup failed ({type(e).__name__}); is_financial guessed from company name")
+        industry, is_fin = "", None  # never guess from the name: the quality check reports "could not classify"
+        w.append(f"industry lookup failed ({type(e).__name__}); could not classify the business "
+                 "(banks, NBFCs and insurers need different rules)")
 
     # quarters
     q = s.get("q")
@@ -264,11 +293,14 @@ def parse(path: Path, symbol: str, industry_lookup=None, yf_ticker=None) -> dict
         "years": years, "sales": sales, "net_profit": np_, "operating_profit": op,
         "roce_pct": roce, "cfo": cfo, "borrowings": debt, "equity": equity, "eps": eps,
         "pe_current": pe_cur, "pe_history": pe_hist, "promoter_pct": None, "pledge_pct": None,
-        "industry": industry, "is_financial": bool(is_fin), "market_cap_cr": mcap,
+        "industry": industry, "sector": sector, "name": name,
+        "is_financial": None if is_fin is None else bool(is_fin),
+        "financial_type": financial_type(industry, name) if is_fin else None,
+        "book_value_per_share": bvps, "pb_history": pb_hist, "market_cap_cr": mcap,
         "as_of": years[-1] if years else None, "price": cur_price,
         "quarters": quarters, "warnings": w,
     }
-    if is_fin:
+    if is_fin and out["financial_type"] != "insurer":
         out["roa_pct"] = [None if np_[i] is None or not total_assets[i] else np_[i] / total_assets[i] * 100
                           for i in range(n)]
         out["gnpa_pct"] = None

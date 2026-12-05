@@ -52,6 +52,7 @@ quality:
   cash_conversion_years: 5
   cash_conversion_min_years: 3
   bank_roa_min: 1.0
+  nbfc_roa_min: 1.5
   bank_roa_years: 5
   gnpa_lookback_years: 3
 valuation:
@@ -64,6 +65,8 @@ valuation:
 cyclical:
   late_cycle_margin_ratio: 1.2
   margin_years: 10
+  pb_late_cycle_pct: 80
+  # NSE-style sector names, matched case-insensitively for equality.
   sectors:
     - Metals & Mining
     - Cement
@@ -72,6 +75,48 @@ cyclical:
     - Shipping
     - Oil Refining
     - Auto Ancillaries - Commodity
+  # yfinance industry/sector strings that must match exactly (case-insensitive).
+  industry_exact:
+    - Chemicals
+  # Word-prefix keywords matched case-insensitively against the yfinance industry, sector and the
+  # Screener company name (e.g. "refin" matches "Oil & Gas Refining & Marketing").
+  industry_keywords:
+    - steel
+    - iron
+    - zinc
+    - aluminium
+    - aluminum
+    - copper
+    - metals
+    - mining
+    - coal
+    - cement
+    - building materials
+    - sugar
+    - chini
+    - refin
+    - oil & gas
+    - chemicals - commodity
+    - commodity chem
+    - shipping
+    - marine
+    - paper
+    - fertil
+    - agricultural inputs
+financial:
+  # Matched against the yfinance industry. Insurers are checked first, then banks; anything else is an NBFC type.
+  industry_keywords:
+    - bank
+    - credit
+    - capital markets
+    - insurance
+    - financial
+    - asset management
+    - mortgage
+  bank_keywords:
+    - bank
+  insurer_keywords:
+    - insurance
 red_flags:
   pledge_jump_pp: 10
 results:
@@ -147,13 +192,23 @@ market:
     Cautious: "deploy in 3-4 parts over 4-6 weeks"
     Opportunity: "deploy in 3-4 parts over 4-6 weeks"
     Stressed: "deploy in parts, favour index funds"
+    Unknown: "market data unavailable: deploy in parts, favour index funds"
 news:
   # Regexes, matched case-insensitively against title + summary. Edit freely.
   # Inside a pattern, (?-i:...) makes that part case-sensitive (used for rating grades).
   serious_patterns:
     - '\b(sebi|nse|bse|exchanges?)\b.{0,80}\b(orders?|penalt\w+|penalis\w+|penaliz\w+|bans?|banned|bars?|barred|debar\w*|fines?|fined|prohibit\w*)\b'
     - '\b(orders?|penalt\w+|bans?|ban on|debar\w*)\b.{0,40}\b(by|from) (sebi|nse|bse)\b'
+    - '\b(bars?|barred)\b.{0,40}\bby (sebi|nse|bse)\b'
     - '\bpromoters?\b.{0,60}\b(debarred|banned|barred)\b'
+    - '(?-i:\bED\b).{0,50}\b(raid\w*|search\w*|arrest\w*|attach\w*|probe\w*|case|summon\w*|money|laundering|fraud|chargesheet)\b'
+    - '\b(raid\w*|search\w*|arrest\w*|attach\w*|probe|case)\b.{0,30}\b(?-i:ED)\b'
+    - '\benforcement directorate\b.{0,50}\b(raid\w*|search\w*|arrest\w*|attach\w*|probe\w*|case|summon\w*|money|fraud|chargesheet)\b'
+    - '\b(sfio|serious fraud investigation office)\b.{0,60}\b(probe\w*|investigat\w*|inquir\w*|ordered?|case|raid\w*|inspection)\b|\b(probe|investigation|inquiry)\b.{0,40}\b(sfio|serious fraud investigation office)\b'
+    - '\bcbi\b.{0,60}\b(cases?|fir|raid\w*|probe\w*|investigat\w*|arrest\w*|charge\w*|search\w*)\b|\b(cases?|fir|raid\w*|probe|investigation|arrest\w*)\b.{0,40}\bcbi\b'
+    - '\bmoney[- ]laundering\b'
+    - '\baccounting irregularit\w*'
+    - '\brating\b.{0,40}\b(suspend\w*|withdrawn|withdraws?)\b|\b(suspends?|suspended|withdrew|withdraws?)\b.{0,30}\brating\b'
     - '\b(downgrad\w*|cut|lowered|revised|slashed)\b.{0,80}?\b(to|at)\s+(?:\w+\s+)?(?-i:BB\+|BB-|BB|B\+|B-|B|CCC[+-]?|CC|C|D)(?![A-Za-z0-9+-])'
     - '\b(junk|non[- ]investment[- ]grade|below investment grade)\b'
     - '\b(defaults? on|defaulted on|loan default|payment default|bond default|debt default)\b'
@@ -161,12 +216,16 @@ news:
     - '\bresignation\b.{0,30}\bauditors?\b'
     - '\bforensic (audit|investigation|probe)\b'
     - '(?<!anti-)(?<!anti )\bfraud\w*'
-    - '\b(fund|funds)\b.{0,15}\bdiver\w+|\bdiver\w+ of funds\b|\bsiphon\w*|\bforg(ed|ery|eries)\b'
-  # Phrases that cancel a serious match when they appear (checked before serious_patterns).
+    - '\b(fund|funds)\b.{0,15}\bdiver\w+|\bdiver\w+ (of|in) (the )?(company )?funds?\b|\bdivert\w*\b.{0,30}\bfunds?\b|\bsiphon\w*|\bforg(ed|ery|eries)\b'
+  # A phrase here cancels only the serious match it sits next to (same clause, within negation_window_words).
+  # Clauses are split on ; . but while however although.
+  negation_window_words: 6
+  clause_split: '(?:;|\.(?=\s|$)|\bbut\b|\bwhile\b|\bhowever\b|\balthough\b)'
   not_serious_patterns:
     - '\bno (pledge|fraud|irregularit\w*|penalty|order)\b'
     - '\bpledge\w*\b.{0,30}\b(releas\w+|reduc\w+|revok\w+|fell|falls|declin\w+|lower)\b'
     - '\b(upgrad\w+|upgrades)\b.{0,30}\brating\b|\brating\b.{0,30}\bupgrad\w+'
+    - '\b(quash\w*|sets? aside|in favou?r of)\b'
   # Pledge increase: serious only when the stated rise exceeds red_flags.pledge_jump_pp.
   pledge_patterns:
     - '\bpledg\w*\b.{0,80}?\b(?:by|of|up|jump\w*(?: by)?)\s+(\d+(?:\.\d+)?)\s*(?:%|per ?cent|pp|percentage points?)'

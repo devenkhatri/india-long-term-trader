@@ -177,13 +177,19 @@ def verdict(m: dict) -> str:
         return "Avoid"
     if m.get("plan") == "regular":
         return "Better alternatives exist"
+    if m.get("plan") is None:
+        return "Insufficient data"  # direct/regular unknown: cannot call it good
     if m.get("is_index"):
         te, q = m.get("tracking_error"), m.get("category_quartile")
-        if te is not None and te < rules.get("funds.index_te_max") and q in (None, 1):
+        if te is None:
+            return "Insufficient data"  # no benchmark series: not a verdict against the fund
+        if te < rules.get("funds.index_te_max") and q in (None, 1):
             return "Good core fund"
         return "Better alternatives exist"
     r = m.get("rolling_3y_beat_pct")
-    if r is not None and r >= rules.get("funds.rolling_good_pct"):
+    if r is None:
+        return "Insufficient data"
+    if r >= rules.get("funds.rolling_good_pct"):
         return "Good satellite fund"
     return "Better alternatives exist"
 
