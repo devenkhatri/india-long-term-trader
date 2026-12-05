@@ -14,6 +14,7 @@ description: Use when the owner asks "should I buy <stock>", "is <company> a goo
 3. If a broker is connected (`data/brokers.json` exists), fetch about 1 year of daily candles for the stock through the broker MCP and write them to `data/cache/broker_<SYMBOL>.json` as `{"candles":[{"date","open","high","low","close","volume"}]}`. Pass it with `--broker-file`. Otherwise prices come from yfinance.
 4. Run the news-check steps (see the news-check skill) to build `data/tmp/news-<SYMBOL>.json`. Include one extra WebSearch for the promoter pledge percentage ("<company> promoter pledge percentage latest shareholding pattern"). Note the figure and its date; pass it as `--pledge-pct`. If you cannot find it, omit the flag (the answer will say pledge was not verified).
 5. Run the results-analyst steps if a newer quarter than the export's last one has been announced: write `data/tmp/latest-q-<SYMBOL>.json` and note whether the audit opinion was modified (`--audit-modified yes|no`, omit if unknown).
+   Optional: if a new earnings-call transcript exists for that quarter, run the concall-analyst steps and add its verdict and guidance as context (skip to save time; it does not change the engine verdict).
 6. Run the smart-money stock-mode steps (see the smart-money skill) to build `data/tmp/smart-<SYMBOL>.json` and note the market cap in crore. Optional; without it the answer says smart money was not checked.
 7. Run the market-pulse inputs step (FII/DII, Nifty PE) if the owner has not seen today's mood; it is optional and only fills gaps.
 8. Run the engine:
