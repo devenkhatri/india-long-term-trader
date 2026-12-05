@@ -139,6 +139,8 @@ smart_money:
 portfolio:
   trim_position_pct: 15
   ltcg_wait_weeks: 6
+  smallcap_below_cr: 20000
+  trim_fraction_weakening: 0.5
 planner:
   small_budget: 25000
   small_budget_max_stocks: 2

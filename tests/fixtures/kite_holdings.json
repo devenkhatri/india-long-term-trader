@@ -1,0 +1,4 @@
+[
+ {"tradingsymbol":"TCS","exchange":"NSE","isin":"INE467B01029","quantity":10,"t1_quantity":2,"average_price":3200.5,"last_price":3900.0,"pnl":7995.0},
+ {"tradingsymbol":"HDFCBANK","exchange":"NSE","isin":"INE040A01034","quantity":25,"t1_quantity":0,"average_price":1500.0,"last_price":1700.0,"pnl":5000.0}
+]

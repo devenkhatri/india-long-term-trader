@@ -1,0 +1,4 @@
+{"_note":"assumed shape - verify when the broker is connected","holdings":[
+ {"trading_symbol":"INFY","isin":"INE009A01021","quantity":8,"average_price":1400.0},
+ {"trading_symbol":"ITC","isin":"INE154A01025","quantity":100,"average_price":410.25}
+]}
