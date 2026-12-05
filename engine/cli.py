@@ -10,7 +10,7 @@ from typing import Any, Callable
 COMMANDS: dict[str, Callable[[list[str]], None]] = {}
 
 # Modules that register commands on import. Later tasks append here.
-COMMAND_MODULES: list[str] = []
+COMMAND_MODULES: list[str] = ["engine.symbols", "engine.prices"]
 
 
 def command(name: str):
