@@ -203,3 +203,13 @@ def test_cyclical_missing_data_gives_none_fields():
     assert r["band"] == "Cycle-based"
     assert r["late_cycle"] is None
     assert r["pb_vs_10y_range_pct"] is None
+
+
+def test_bank_skips_cash_conversion():
+    bank = make(is_financial=True, cfo=[-50.0, 200.0, -300.0, 10.0, -80.0] * 2,
+                roa_pct=[1.1, 1.2, 1.3, 1.2, 1.4], gnpa_pct=[3.0, 2.8, 2.5, 2.0, 1.8, 1.5])
+    r = fd.business_quality(bank)
+    assert "not applicable" in r["checks"]["cash_conversion"]["note"]
+    assert r["checks"]["cash_conversion"]["pass"] is None
+    assert r["pass"] is True
+    assert r["confidence"] == "high"

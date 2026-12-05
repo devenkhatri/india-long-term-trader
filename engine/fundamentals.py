@@ -90,7 +90,7 @@ def business_quality(f: dict) -> dict:
             "debt_equity": _na(),
             "roa": _roa(f),
             "gnpa_trend": _gnpa_trend(f),
-            "cash_conversion": _cash_conversion(f),
+            "cash_conversion": _na(),
             "pledge": _pledge(f),
         }
     else:
