@@ -164,3 +164,8 @@ def _run(argv):
 @cli.command("alerts-unseen")
 def _unseen(argv):
     cli.emit({"alerts": unseen(mark_seen="--mark-seen" in argv)})
+
+
+@cli.command("brief-time")
+def _brief_time(argv):
+    cli.emit({"brief_time": store.settings().get("brief_time", "08:30")})

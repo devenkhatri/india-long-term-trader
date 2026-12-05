@@ -1,67 +1,90 @@
 #!/bin/sh
-# Install or remove the daily alerts job (launchd, Mon-Fri at rules alerts.time, IST machine clock).
-# Usage: scheduler/install.sh [--dry-run] [--uninstall] [--time HH:MM]
-# --dry-run prints the rendered plist and the launchctl commands without running anything.
+# Install or remove the launchd jobs (Mon-Fri, IST machine clock).
+#   alerts: rules alerts.time          brief (with --brief): settings.json brief_time, default 08:30
+# Usage: scheduler/install.sh [--dry-run] [--uninstall] [--time HH:MM] [--brief]
+# --dry-run prints the rendered plists and the launchctl commands without running anything.
+# --uninstall removes both jobs.
 set -eu
 
 PROJECT=$(cd "$(dirname "$0")/.." && pwd)
-LABEL=com.invest.alerts
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 UV=$(command -v uv || true)
 [ -n "$UV" ] || UV="$HOME/.local/bin/uv"
-DRY=0; UNINSTALL=0; TIME=""
+DRY=0; UNINSTALL=0; TIME=""; BRIEF=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1 ;;
     --uninstall) UNINSTALL=1 ;;
+    --brief) BRIEF=1 ;;
     --time) shift; TIME="$1" ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
 
+AGENTS="$HOME/Library/LaunchAgents"
+UID_N=$(id -u)
+
+if [ "$UNINSTALL" = 1 ]; then
+  for L in com.invest.alerts com.invest.brief; do
+    if [ "$DRY" = 1 ]; then
+      echo "launchctl bootout gui/$UID_N/$L"
+      echo "rm -f $AGENTS/$L.plist"
+    else
+      launchctl bootout "gui/$UID_N/$L" 2>/dev/null || true
+      rm -f "$AGENTS/$L.plist"
+      echo "Removed $L"
+    fi
+  done
+  exit 0
+fi
+
+check_time() {
+  case "$1" in
+    [0-9]:[0-9][0-9]|[0-9][0-9]:[0-9][0-9]) ;;
+    *) echo "bad $2 time: $1" >&2; exit 2 ;;
+  esac
+}
+
+# render LABEL HH:MM
+render() {
+  H=$((10#${2%%:*})); M=$((10#${2##*:}))
+  INTS=""
+  for D in 1 2 3 4 5; do
+    INTS="$INTS    <dict><key>Weekday</key><integer>$D</integer><key>Hour</key><integer>$H</integer><key>Minute</key><integer>$M</integer></dict>
+"
+  done
+  sed -e "s|__UV__|$UV|g" -e "s|__PROJECT__|$PROJECT|g" "$PROJECT/scheduler/$1.plist.template" |
+  INTS="$INTS" awk '/^__INTERVALS__$/ { printf "%s", ENVIRON["INTS"]; next } { print }'
+}
+
+# install LABEL HH:MM LOGNAME
+install_job() {
+  L=$1; T=$2
+  if [ "$DRY" = 1 ]; then
+    echo "# plist -> $AGENTS/$L.plist"
+    render "$L" "$T"
+    echo "# commands"
+    echo "mkdir -p $PROJECT/data/logs $AGENTS"
+    echo "launchctl bootstrap gui/$UID_N $AGENTS/$L.plist"
+    return
+  fi
+  mkdir -p "$PROJECT/data/logs" "$AGENTS"
+  render "$L" "$T" > "$AGENTS/$L.plist"
+  launchctl bootout "gui/$UID_N/$L" 2>/dev/null || true
+  launchctl bootstrap "gui/$UID_N" "$AGENTS/$L.plist"
+  echo "Installed $L: Mon-Fri at $T. Log: $PROJECT/data/logs/${L#com.invest.}.log"
+}
+
 if [ -z "$TIME" ]; then
   TIME=$(grep -E '^  time: ' "$PROJECT/knowledge/rules.md" | head -1 | sed -E 's/.*"([0-9]{1,2}:[0-9]{2})".*/\1/')
 fi
-case "$TIME" in
-  [0-9]:[0-9][0-9]|[0-9][0-9]:[0-9][0-9]) ;;
-  *) echo "bad alerts time: $TIME" >&2; exit 2 ;;
-esac
-HOUR=$((10#${TIME%%:*})); MIN=$((10#${TIME##*:}))
+check_time "$TIME" alerts
+install_job com.invest.alerts "$TIME"
 
-INTERVALS=""
-for D in 1 2 3 4 5; do
-  INTERVALS="$INTERVALS    <dict><key>Weekday</key><integer>$D</integer><key>Hour</key><integer>$HOUR</integer><key>Minute</key><integer>$MIN</integer></dict>
-"
-done
-
-render() {
-  sed -e "s|__UV__|$UV|g" -e "s|__PROJECT__|$PROJECT|g" "$PROJECT/scheduler/$LABEL.plist.template" |
-  INTS="$INTERVALS" awk '/^__INTERVALS__$/ { printf "%s", ENVIRON["INTS"]; next } { print }'
-}
-
-UID_N=$(id -u)
-if [ "$UNINSTALL" = 1 ]; then
-  CMDS="launchctl bootout gui/$UID_N/$LABEL
-rm -f $PLIST"
-  if [ "$DRY" = 1 ]; then echo "$CMDS"; exit 0; fi
-  launchctl bootout "gui/$UID_N/$LABEL" 2>/dev/null || true
-  rm -f "$PLIST"
-  echo "Removed $LABEL"
-  exit 0
+if [ "$BRIEF" = 1 ]; then
+  BT=$("$UV" run --project "$PROJECT" python -m engine brief-time 2>/dev/null |
+    sed -nE 's/.*"brief_time": *"([0-9]{1,2}:[0-9]{2})".*/\1/p' | head -1 || true)
+  [ -n "$BT" ] || BT="08:30"
+  check_time "$BT" brief
+  install_job com.invest.brief "$BT"
 fi
-
-CMDS="launchctl bootstrap gui/$UID_N $PLIST"
-if [ "$DRY" = 1 ]; then
-  echo "# plist -> $PLIST"
-  render
-  echo "# commands"
-  echo "mkdir -p $PROJECT/data/logs $HOME/Library/LaunchAgents"
-  echo "$CMDS"
-  exit 0
-fi
-mkdir -p "$PROJECT/data/logs" "$HOME/Library/LaunchAgents"
-render > "$PLIST"
-launchctl bootout "gui/$UID_N/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$UID_N" "$PLIST"
-echo "Installed $LABEL: Mon-Fri at $TIME. Log: $PROJECT/data/logs/alerts.log"
