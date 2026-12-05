@@ -36,38 +36,64 @@ def _option(name: str) -> str:
 
 
 def _parse_navall(text: str) -> list[dict]:
+    """Parse AMFI NAVAll.txt in either layout.
+
+    Old layout: code;isin;isin;name;nav;date (plan and option are part of the name).
+    Current layout (since 2026): code;isin;isin;name;plan;option;nav;date. The header line decides which;
+    for the current layout the full name is rebuilt as "<name> - <plan> - <option>" so searches for
+    "direct" and "growth" keep working.
+    """
     rows, category = [], ""
+    split_cols = False
     for line in text.splitlines():
         line = line.strip()
-        if not line or line.startswith("Scheme Code"):
+        if not line:
+            continue
+        if line.startswith("Scheme Code"):
+            heads = [h.strip().lower() for h in line.split(";")]
+            split_cols = "plan" in heads and "option" in heads
             continue
         if ";" not in line:
             if line.startswith(("Open Ended", "Close Ended", "Interval")):
                 category = line
             continue
-        parts = line.split(";")
-        if len(parts) < 6 or not parts[0].strip().isdigit():
+        parts = [p.strip() for p in line.split(";")]
+        if not parts[0].isdigit():
+            continue
+        nav_i, date_i = (6, 7) if split_cols else (4, 5)
+        if len(parts) <= date_i:
             continue
         try:
-            nav = float(parts[4])
+            nav = float(parts[nav_i])
         except ValueError:
             nav = None
         try:
-            d = pd.to_datetime(parts[5].strip(), format="%d-%b-%Y").date().isoformat()
+            d = pd.to_datetime(parts[date_i], format="%d-%b-%Y").date().isoformat()
         except ValueError:
             d = None
-        name = parts[3].strip()
-        rows.append({"code": parts[0].strip(), "name": name, "plan": _plan(name), "option": _option(name),
+        if split_cols:
+            name = " - ".join(p for p in (parts[3], parts[4], parts[5]) if p)
+        else:
+            name = parts[3]
+        rows.append({"code": parts[0], "name": name, "plan": _plan(name), "option": _option(name),
                      "nav": nav, "date": d, "category": category})
     return rows
 
 
 def search(query: str) -> list[dict]:
-    """All schemes whose name contains every query word; direct growth first."""
+    """Live schemes whose name contains every query word; direct growth first.
+
+    Closed schemes stay in AMFI's file with an old NAV date. Rows priced more than
+    `funds.nav_stale_days` before the newest date in the file are left out.
+    """
     words = query.lower().split()
     if not words:
         return []
     rows = _parse_navall(_fetch_navall())
+    dates = [r["date"] for r in rows if r["date"]]
+    if dates:
+        cutoff = (pd.Timestamp(max(dates)) - pd.Timedelta(days=rules.get("funds.nav_stale_days"))).date().isoformat()
+        rows = [r for r in rows if r["date"] and r["date"] >= cutoff]
     hits = [r for r in rows if all(w in r["name"].lower() for w in words)]
     return sorted(hits, key=lambda r: (r["plan"] != "direct", r["option"] != "growth", r["name"]))
 

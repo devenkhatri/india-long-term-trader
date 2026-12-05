@@ -190,6 +190,7 @@ orders:
     - '^session_status$'
 funds:
   etf_premium_max: 0.005
+  nav_stale_days: 30
   etf_min_traded_value_cr: 1
   rolling_good_pct: 60
   rolling_poor_pct: 40
