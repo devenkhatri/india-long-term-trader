@@ -13,16 +13,11 @@ CONF_ORDER = ["low", "medium", "high"]
 
 def _default_deps() -> dict:
     from engine import market, prices, results, screener_import, symbols
-    smart = lambda s: None  # noqa: E731
-    try:
-        from engine import smart_money
-        smart = smart_money.stock_signals
-    except ImportError:
-        pass
+    from engine import smart_money
     return {
         "resolve": symbols.resolve, "status": screener_import.status, "load": screener_import.load,
         "history": prices.history, "market": market.snapshot, "results": results.analyse,
-        "peers_find": peers.find, "peers_table": peers.table, "smart": smart, "log": verdicts.log,
+        "peers_find": peers.find, "peers_table": peers.table, "smart": smart_money.stock_signals, "log": verdicts.log,
     }
 
 
@@ -46,7 +41,8 @@ def _news(news_file):
 
 
 def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_file=None,
-        audit_modified=None, pledge_pct=None, market_overrides=None, *, deps=None) -> dict:
+        audit_modified=None, pledge_pct=None, market_overrides=None, smart_file=None, market_cap_cr=None,
+        *, deps=None) -> dict:
     d = {**_default_deps(), **(deps or {})}
     r = d["resolve"](query)
     if r.get("status") != "ok":
@@ -76,6 +72,14 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
     if mood == "Unknown":
         missing.append("market data unavailable: mood is Unknown and is treated as not calm")
         missing.extend(f"market: {w}" for w in mwarn)
+    smart = None
+    if smart_file:
+        try:
+            smart = d["smart"](sym, json.loads(Path(smart_file).read_text(encoding="utf-8")), market_cap_cr)
+        except Exception as e:
+            missing.append(f"smart money unreadable: {e}")
+    if smart is None:
+        missing.append("smart money not checked")
     nws = _news(news_file)
     if not news_file:
         missing.append("news not checked")
@@ -84,14 +88,14 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
     st = d["status"](sym)
     sme_warning = SME_TEXT if r.get("sme") else None
     out = {"status": "ok", "symbol": sym, "name": name, "trend": trend, "news": nws, "market_mood": mood,
-           "price": price, "data_date": data_date, "sme_warning": sme_warning, "peers": [],
+           "price": price, "data_date": data_date, "sme_warning": sme_warning, "peers": [], "smart_money": smart,
            "fundamentals_as_of": None, "peers_note": None, "quality": None, "valuation": None, "results": None, "instruction": None}
 
     if not st.get("exists"):
         out["status"] = "needs_export"
         out["instruction"] = f"Export {name} from Screener.in ('Export to Excel') and save it in data/screener/"
         missing.insert(0, "Screener export missing")
-        v = scoring.stock_verdict({"pass": None}, None, trend, mood, flags)
+        v = scoring.stock_verdict({"pass": None}, None, trend, mood, flags, None, smart)
         if v["verdict"] != "Avoid":
             v = {**v, "verdict": "Wait", "reasons": ["fundamentals not available"], "wait_trigger": None}
         confidence = "low"
@@ -120,13 +124,6 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
             missing.append(f"results not analysed: {e}")
         if audit_modified is None:
             missing.append("audit opinion not checked")
-        smart = None
-        try:
-            smart = d["smart"](sym)
-        except Exception:
-            smart = None
-        if smart is None:
-            missing.append("smart money (Phase 2) not available")
         v = scoring.stock_verdict(out["quality"], out["valuation"], trend, mood, flags, res, smart)
         confidence = out["quality"].get("confidence", "low")
         if missing and confidence == "high":
@@ -156,11 +153,11 @@ def run(query, amount=None, broker_file=None, news_file=None, latest_quarter_fil
 @cli.command("stock-check")
 def _cmd(argv: list[str]) -> None:
     usage = ("usage: stock-check <query> [--amount N] [--broker-file F] [--news-file F] "
-             "[--latest-quarter-file F] [--audit-modified yes|no] [--pledge-pct X]")
+             "[--latest-quarter-file F] [--audit-modified yes|no] [--pledge-pct X] [--smart-file F] [--market-cap-cr X]")
     opts, words, i = {}, [], 0
     names = {"--amount": "amount", "--broker-file": "broker_file", "--news-file": "news_file",
              "--latest-quarter-file": "latest_quarter_file", "--audit-modified": "audit_modified",
-             "--pledge-pct": "pledge_pct"}
+             "--pledge-pct": "pledge_pct", "--smart-file": "smart_file", "--market-cap-cr": "market_cap_cr"}
     while i < len(argv):
         a = argv[i]
         if a in names:
@@ -174,7 +171,7 @@ def _cmd(argv: list[str]) -> None:
     if not words:
         cli.fail(usage)
     try:
-        for k in ("amount", "pledge_pct"):
+        for k in ("amount", "pledge_pct", "market_cap_cr"):
             if k in opts:
                 opts[k] = float(opts[k])
     except ValueError:

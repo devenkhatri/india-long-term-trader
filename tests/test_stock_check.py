@@ -38,7 +38,6 @@ def make_deps(tmp_path, last=3412.5, **over):
         "market": lambda ov=None: {"mood": "Calm", "as_of": "2026-12-04", "warnings": []},
         "peers_find": lambda *a, **k: [],
         "peers_table": lambda syms: [],
-        "smart": lambda s: None,
     }
     deps.update(over)
     return deps
@@ -158,3 +157,27 @@ def test_i8_news_checked_allows_handoff_only_for_buy_verdicts(tmp_path):
     nf.write_text("[]")
     out = run(tmp_path, amount=20000, news_file=str(nf))
     assert out["order_handoff_allowed"] is (out["verdict"]["verdict"] in ("Buy now", "Buy in parts"))
+
+
+def test_stock_check_passes_smart_to_scoring(tmp_path, monkeypatch):
+    seen = {}
+    from engine import scoring
+    real = scoring.stock_verdict
+
+    def spy(*a, **k):
+        seen["smart"] = a[6] if len(a) > 6 else k.get("smart")
+        return real(*a, **k)
+
+    monkeypatch.setattr(scoring, "stock_verdict", spy)
+    f = tmp_path / "smart-TCS.json"
+    f.write_text(json.dumps({"items": [{"date": "2026-12-01", "person_or_entity": "P", "category": "promoter",
+                                        "action": "sell", "value_cr": 5, "qty": 1}]}))
+    out = run(tmp_path, smart_file=str(f), market_cap_cr=1200000.0)
+    assert seen["smart"]["partial"] is True
+    assert out["smart_money"]["traction"] in ("Rising", "Neutral", "Fading")
+    assert "smart money not checked" not in out["missing"]
+
+
+def test_stock_check_no_smart_file_marks_missing(tmp_path):
+    out = run(tmp_path)
+    assert "smart money not checked" in out["missing"] and out["smart_money"] is None

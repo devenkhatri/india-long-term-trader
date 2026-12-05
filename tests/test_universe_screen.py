@@ -112,3 +112,14 @@ def test_stage2_uses_screener_fixture(tmp_path):
     aaa = next(c for c in out["candidates"] if c["symbol"] == "AAA")
     assert aaa["needs_export"] is True
     assert out["exports_to_raise_confidence"] == ["AAA"]
+
+
+def test_traction_breaks_stage2_ties_only():
+    from engine import planner
+    f = {"name": "x", "price": 10, "roce_pct": [20] * 10}
+    loaded = lambda s: {**f, "name": s}  # noqa: E731
+    base = planner.candidates("n", "Balanced", [], constituents=["AAA", "BBB"], fetch_fundamentals=loaded)
+    tied = planner.candidates("n", "Balanced", [], constituents=["AAA", "BBB"], fetch_fundamentals=loaded,
+                              traction={"AAA": "Fading", "BBB": "Rising"})
+    assert [c["symbol"] for c in base["candidates"]] == ["AAA", "BBB"]
+    assert [c["symbol"] for c in tied["candidates"]] == ["BBB", "AAA"]

@@ -2,6 +2,7 @@
 import json
 import math
 import time
+from pathlib import Path
 from datetime import date
 from statistics import median
 from typing import Callable
@@ -11,6 +12,7 @@ from engine import cli, fundamentals, profile, rules, store, universe
 STOCK_OK = {"Buy now", "Buy in parts"}
 FUND_OK = {"Good core fund", "Good satellite fund"}
 BAND_ORDER = {"Cheap": 0, "Fair": 1, "Expensive": 2, "Very expensive": 3}
+TRACTION_ORDER = {"Rising": 0, "Neutral": 1, "Fading": 2}  # smart-money tie-breaker only
 DISCLAIMER = "Personal research tool, not SEBI-registered advice."
 
 
@@ -171,7 +173,8 @@ def _roce_median(f: dict) -> float:
 
 
 def candidates(universe: str, band: str, exclusions: list[str], *, constituents: list[str],
-               fetch_fundamentals: Callable[[str], dict], top: int = 10) -> dict:
+               fetch_fundamentals: Callable[[str], dict], top: int = 10,
+               traction: dict[str, str] | None = None) -> dict:
     """Rank index constituents by (quality pass, valuation band, median ROCE).
 
     Constituents and the fundamentals fetcher are injected; no data source is wired here.
@@ -202,7 +205,8 @@ def candidates(universe: str, band: str, exclusions: list[str], *, constituents:
                       "quality_confidence": q["confidence"], "valuation_band": v["band"],
                       "roce_median": None if _roce_median(f) == float("-inf") else _roce_median(f),
                       "as_of": f.get("as_of")},
-                     (0 if q["pass"] else 1, BAND_ORDER.get(v["band"], 4), -_roce_median(f))))
+                     (0 if q["pass"] else 1, BAND_ORDER.get(v["band"], 4), -_roce_median(f),
+                      TRACTION_ORDER.get((traction or {}).get(sym), 1))))
     rows.sort(key=lambda r: r[1])
     return {"candidates": [r[0] for r in rows[:top]], "warnings": warnings}
 
@@ -328,7 +332,8 @@ def screen_stage1(universe_name: str, band: str, exclusions: list[str], *, membe
 
 def plan_candidates(universe_name: str, band: str, exclusions: list[str], *, members: list[dict] | None = None,
                     metrics_lookup: Callable[[str], dict] | None = None,
-                    fetch_fundamentals: Callable[[str], dict] | None = None) -> dict:
+                    fetch_fundamentals: Callable[[str], dict] | None = None,
+                    traction: dict[str, str] | None = None) -> dict:
     """Stage 1 (yfinance screen) then stage 2 (Screener exports through candidates()) on the finalists.
 
     Finalists with a Screener export get the full quality and valuation check (stage 2). The rest stay in
@@ -354,7 +359,7 @@ def plan_candidates(universe_name: str, band: str, exclusions: list[str], *, mem
     stage2: list[dict] = []
     if loaded:
         res = candidates(universe_name, band, exclusions, constituents=list(loaded),
-                         fetch_fundamentals=loaded.__getitem__, top=len(loaded))
+                         fetch_fundamentals=loaded.__getitem__, top=len(loaded), traction=traction)
         warnings.extend(res["warnings"])
         s1_by_sym = {c["symbol"]: c for c in finalists}
         for c in res["candidates"]:
@@ -429,8 +434,9 @@ def _plan_candidates(argv: list[str]) -> None:
     uni = _opt(argv, "--universe") or "nifty100"
     band = _opt(argv, "--band")
     excl = _opt(argv, "--exclude")
+    tfile = _opt(argv, "--traction-file")  # optional {SYMBOL: Rising|Neutral|Fading}; breaks exact stage-2 ties only
     if argv or uni not in ("nifty100", "midcap150", "both"):
-        cli.fail("usage: plan-candidates --universe nifty100|midcap150|both [--band B] [--exclude X,Y]")
+        cli.fail("usage: plan-candidates --universe nifty100|midcap150|both [--band B] [--exclude X,Y] [--traction-file F]")
     try:
         prof = profile.load()
         if band is None:
@@ -439,7 +445,8 @@ def _plan_candidates(argv: list[str]) -> None:
                 cli.fail("no saved profile: run investor-profile or pass --band")
         exclusions = [e for e in (excl.split(",") if excl is not None else (prof or {}).get("exclusions") or [])
                       if e.strip()]
-        result = plan_candidates(uni, band, exclusions)
+        result = plan_candidates(uni, band, exclusions,
+                                 traction=json.loads(Path(tfile).read_text(encoding="utf-8")) if tfile else None)
     except (OSError, ValueError, KeyError) as e:
         cli.fail(f"could not screen: {e}")
         return

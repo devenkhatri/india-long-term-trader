@@ -135,6 +135,7 @@ smart_money:
     institution: 2
     individual: 1
   traction_threshold_pct: 0.05
+  illiquid_cap_cr: 500
 portfolio:
   trim_position_pct: 15
   ltcg_wait_weeks: 6
