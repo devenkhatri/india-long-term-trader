@@ -12,7 +12,7 @@ Valuation is the ratio of current PE to the stock's own 10-year median PE. Below
 Earnings of commodity-linked sectors peak and trough, so a low PE at the peak is misleading. Stocks in the listed sectors get a cyclical warning.
 
 ## Red flags and results quality
-A jump in promoter pledge of 10 percentage points or more is flagged. In quarterly results, other income above 25% of PBT, exceptional items above 10% of PBT, or an effective tax rate outside 15-35% means the headline profit is lower quality. Growth of 10% or more is strong; a PAT drop of 10% or more is weak.
+A jump in promoter pledge of 10 percentage points or more is flagged. In quarterly results, other income above 25% of PBT, exceptional items above 10% of PBT, or an effective tax rate outside 15-35% means the headline profit is lower quality. Profit growth more than 20 points ahead of revenue growth for 2 quarters running, or finance cost growing more than 20 points faster than revenue, is also flagged. Growth of 10% or more is strong; a PAT drop of 10% or more is weak.
 
 ## Smart money
 Insider buying by 3 or more people within 30 days counts as a cluster. Promoter buys weigh 3, institutions 2, individuals 1. Traction means a holding change of at least 0.05 (5 percent of the holding base as a fraction).
@@ -81,6 +81,7 @@ results:
   tax_rate_max: 0.35
   strong_growth_pct: 10
   weak_pat_drop_pct: -10
+  margin_gap_pp: 20
 smart_money:
   cluster_insiders: 3
   cluster_days: 30
