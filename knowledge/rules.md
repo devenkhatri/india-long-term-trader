@@ -195,6 +195,7 @@ funds:
   index_te_max: 0.5
 track:
   min_calls: 10
+  nifty_div_yield_pct: 1.3
 profile:
   refresh_months: 6
   conservative_below_years: 5
