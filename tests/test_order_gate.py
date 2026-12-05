@@ -12,8 +12,9 @@ from engine import store
 GATE = Path(__file__).resolve().parent.parent / "engine" / "hooks" / "order_gate.py"
 
 
-def run_gate(tool_name, tool_input, data_dir):
-    payload = {"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_input": tool_input}
+def run_gate(tool_name, tool_input, data_dir, session_id="s1"):
+    payload = {"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_input": tool_input,
+               "session_id": session_id}
     env = {**os.environ, "INVEST_DATA_DIR": str(data_dir)}
     return subprocess.run([sys.executable, "-I", str(GATE)], input=json.dumps(payload),
                           capture_output=True, text=True, env=env, cwd="/")
@@ -25,10 +26,15 @@ def line(**kw):
     return {**base, **kw}
 
 
-def approve(lines=None, minutes=10, mode="live"):
-    store.write_json("settings.json", {"order_mode": mode})
+def approve(lines=None, minutes=10, mode="live", approval_mode=None, session="s1", changed_at=None):
+    settings = {"order_mode": mode}
+    if changed_at:
+        settings["mode_changed_at"] = changed_at.isoformat()
+    store.write_json("settings.json", settings)
     exp = datetime.now(timezone.utc) + timedelta(minutes=minutes)
-    store.write_json("approved.json", {"proposal_id": "p1", "approved_at": "x",
+    store.write_json("approved.json", {"proposal_id": "p1", "mode": approval_mode or mode,
+                                       "session_id": session,
+                                       "approved_at": datetime.now(timezone.utc).isoformat(),
                                        "expires_at": exp.isoformat(),
                                        "lines": lines if lines is not None else [line()]})
 
@@ -212,7 +218,81 @@ def test_gate_recognises_order_tool_names(name, data_dir):
 
 
 @pytest.mark.parametrize("name", ["mcp__kite__get_holdings", "mcp__kite__get_orders",
-                                  "mcp__kite__cancel_order", "mcp__kite__get_quote"])
+                                  "mcp__kite__get_quote", "mcp__x__get_quotes", "mcp__x__list_positions",
+                                  "mcp__x__fetch_trades", "mcp__x__search_stocks", "mcp__x__holdings",
+                                  "mcp__x__get_gtts"])
 def test_gate_passes_read_tools_in_paper_mode(name, data_dir):
     approve(mode="paper")
     assert run_gate(name, {}, data_dir).returncode == 0
+
+
+# ---- I3: broader order-tool recognition ----
+@pytest.mark.parametrize("name", ["mcp__x__create_order", "mcp__x__submit_order", "mcp__x__execute_order",
+                                  "mcp__x__BuyStock", "mcp__x__sellStock", "mcp__x__convert_position",
+                                  "mcp__x__place_gtt", "mcp__x__cancel_order", "mcp__x__exit_position",
+                                  "mcp__x__orders_create", "mcp__x__create_smart_order",
+                                  "mcp__x__invest_mutual_fund", "mcp__x__modify_gtt"])
+def test_i3_order_tools_blocked_in_paper_mode(name, data_dir):
+    approve(mode="paper")
+    blocked(run_gate(name, GOOD, data_dir), "paper mode")
+
+
+@pytest.mark.parametrize("name", ["mcp__x__get_holdings", "mcp__x__get_quotes"])
+def test_i3_read_tools_pass(name, data_dir):
+    approve(mode="paper")
+    assert run_gate(name, {}, data_dir).returncode == 0
+
+
+def test_i3_brokers_json_order_tools_exact_match(data_dir):
+    approve(mode="paper")
+    assert run_gate("mcp__x__frobnicate", {}, data_dir).returncode == 0
+    (data_dir / "brokers.json").write_text(json.dumps({"order_tools": ["frobnicate"]}))
+    blocked(run_gate("mcp__x__frobnicate", {}, data_dir), "paper mode")
+    (data_dir / "brokers.json").write_text(json.dumps({"groww": {"order_tools": ["mcp__x__frobnicate"]}}))
+    blocked(run_gate("mcp__x__frobnicate", {}, data_dir), "paper mode")
+    assert run_gate("mcp__x__frobnicate2", {}, data_dir).returncode == 0
+    (data_dir / "brokers.json").write_text("{broken")
+    assert run_gate("mcp__x__frobnicate", {}, data_dir).returncode == 2  # fail closed
+
+
+# ---- C1: mode binding ----
+def test_c1_gate_blocks_approval_given_in_paper_mode(data_dir):
+    approve(mode="live", approval_mode="paper")
+    blocked(run_gate(TOOL, GOOD, data_dir), "not given in live mode")
+
+
+def test_c1_gate_blocks_approval_without_mode(data_dir):
+    approve()
+    a = store.read_json("approved.json")
+    del a["mode"]
+    store.write_json("approved.json", a)
+    blocked(run_gate(TOOL, GOOD, data_dir), "live mode")
+
+
+def test_c1_gate_blocks_mode_changed_after_approval(data_dir):
+    approve(changed_at=datetime.now(timezone.utc) + timedelta(seconds=5))
+    blocked(run_gate(TOOL, GOOD, data_dir), "mode changed")
+    approve(changed_at=datetime.now(timezone.utc) - timedelta(minutes=5))
+    assert run_gate(TOOL, GOOD, data_dir).returncode == 0
+
+
+def test_c1_end_to_end_paper_approval_then_live_switch_blocked(data_dir):
+    from engine import orders
+    from engine.hooks.capture_prompt import write_last_prompt
+    p = orders.propose([{"side": "BUY", "symbol": "RELIANCE", "qty": 10, "price": 100.0}], "kite")
+    write_last_prompt(data_dir, "yes, place these", "s1")
+    orders.approve(p["proposal_id"])
+    write_last_prompt(data_dir, "yes, switch to live", "s1")
+    orders.set_mode("live")
+    blocked(run_gate(TOOL, {**GOOD, "price": 100.5}, data_dir), "approv")
+
+
+# ---- I1: session binding ----
+def test_i1_session_mismatch_blocked(data_dir):
+    approve(session="s1")
+    blocked(run_gate(TOOL, GOOD, data_dir, session_id="other"), "session")
+    blocked(run_gate(TOOL, GOOD, data_dir, session_id=None), "session")
+    approve(session=None)
+    blocked(run_gate(TOOL, GOOD, data_dir), "session")
+    approve(session="s1")
+    assert run_gate(TOOL, GOOD, data_dir, session_id="s1").returncode == 0

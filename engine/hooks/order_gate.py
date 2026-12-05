@@ -13,12 +13,60 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-ORDER_TOOL_RE = re.compile(
-    r"(place|modify).*order|order.*(place|modify)"
-    r"|(place|modify|create|submit|execute|amend|new|add).*(gtt|basket|sip|trade)"
-    r"|(^|[_\W])(buy|sell|square_?off)([_\W]|$)",
-    re.I,
-)
+# Order-capable tool names (I3). Matched on the lower-cased name after `mcp__<server>__`.
+# A tool is order-capable when it has an order verb AND an order noun (BuyStock, create_order,
+# convert_position, place_gtt, cancel_order...), or a bare buy/sell word, or is listed under
+# `order_tools` in data/brokers.json. Read-only names (get_holdings, get_quotes, list_orders) have no verb.
+ORDER_VERBS = ("place", "create", "submit", "modify", "cancel", "convert", "buy", "sell", "exit", "square",
+               "gtt", "basket", "execute", "amend", "invest", "redeem")
+ORDER_NOUNS = ("order", "position", "trade", "stock", "gtt", "basket", "sip", "fund", "share", "equity")
+WRITE_VERBS = tuple(v for v in ORDER_VERBS if v not in ("gtt", "basket"))
+READ_PREFIX = ("get", "list", "fetch", "search", "show", "view", "read", "describe")
+BARE_ORDER_WORDS = re.compile(r"(buy|sell)", re.I)
+
+
+def bare_tool_name(name: str) -> str:
+    return name.split("__", 2)[2] if name.startswith("mcp__") and name.count("__") >= 2 else name
+
+
+def bare_orig(name: str) -> str:
+    return bare_tool_name(name)
+
+
+def broker_order_tools() -> set:
+    p = data_dir() / "brokers.json"
+    if not p.exists():
+        return set()
+    cfg = json.loads(p.read_text(encoding="utf-8"))
+    out = set()
+
+    def grab(v):
+        if isinstance(v, list):
+            out.update(str(x).lower() for x in v)
+        elif isinstance(v, dict):
+            for x in v.values():
+                grab(x)
+
+    if isinstance(cfg, dict):
+        grab(cfg.get("order_tools"))
+        for b in cfg.values():
+            if isinstance(b, dict):
+                grab(b.get("order_tools"))
+    return out
+
+
+def is_order_tool(name: str) -> bool:
+    low = name.lower()
+    bare = bare_tool_name(low)
+    if low in broker_order_tools() or bare in broker_order_tools():
+        return True
+    if re.match(r"(" + "|".join(READ_PREFIX) + r")(_|[A-Z]|$)", bare_orig(name)) and not any(v in bare for v in WRITE_VERBS):
+        return False  # read-only name (get_gtts, list_baskets); an exact order_tools entry above still wins
+    if BARE_ORDER_WORDS.search(bare):
+        return True
+    return any(v in bare for v in ORDER_VERBS) and any(n in bare for n in ORDER_NOUNS)
+
+
 ALIASES = {
     "symbol": ("tradingsymbol", "symbol", "trading_symbol", "security_id"),
     "side": ("transaction_type", "side", "order_side"),
@@ -126,7 +174,7 @@ def consume(appr: dict, index: int, tool_name: str) -> None:
         raise Block("could not mark the approval as used (consume write failed); blocking to be safe")
 
 
-def decide(tool_input, tool_name: str = "") -> None:
+def decide(tool_input, tool_name: str = "", session_id=None) -> None:
     settings = read_json("settings.json") or {}
     if settings.get("order_mode", "paper") != "live":
         raise Block("order_mode is paper mode: no orders are sent to a broker. Use order-desk paper fills, "
@@ -135,13 +183,32 @@ def decide(tool_input, tool_name: str = "") -> None:
     check_safety(o)
     with open(data_dir() / "approved.lock", "a") as lock:  # serialise parallel hook runs
         fcntl.flock(lock, fcntl.LOCK_EX)
-        match_and_consume(o, tool_name)
+        match_and_consume(o, tool_name, session_id, settings)
 
 
-def match_and_consume(o: dict, tool_name: str) -> None:
+def match_and_consume(o: dict, tool_name: str, session_id=None, settings=None) -> None:
     appr = read_json("approved.json")
     if not appr or not appr.get("lines"):
         raise Block("no approval on file: run the order-desk flow and get 'yes, place these'")
+    if appr.get("mode") != "live":
+        raise Block("this approval was not given in live mode: switch mode, then propose and approve again")
+    try:
+        approved_at = datetime.fromisoformat(appr["approved_at"])
+        if approved_at.tzinfo is None:
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise Block("approval has an invalid approval time")
+    changed = (settings or {}).get("mode_changed_at")
+    if changed is not None:
+        try:
+            changed_at = datetime.fromisoformat(changed)
+            if changed_at.tzinfo is None or changed_at >= approved_at:
+                raise Block("order mode changed after this approval: approve again")
+        except (TypeError, ValueError):
+            raise Block("order mode change time is unreadable")
+    sid = appr.get("session_id")
+    if not isinstance(sid, str) or not sid or sid != session_id:
+        raise Block("approval belongs to a different session (or has none): approve again in this conversation")
     exp = datetime.fromisoformat(appr["expires_at"])
     if exp.tzinfo is None:
         raise Block("approval has an invalid expiry")
@@ -182,10 +249,14 @@ def main() -> int:
     except Exception:
         print("order gate: could not read the tool call; blocking to be safe", file=sys.stderr)
         return 2
-    if not ORDER_TOOL_RE.search(name):
+    try:
+        order_like = is_order_tool(name)
+    except BaseException:
+        order_like = True  # unreadable brokers.json: fail closed
+    if not order_like:
         return 0
     try:
-        decide(event.get("tool_input"), name)
+        decide(event.get("tool_input"), name, event.get("session_id"))
     except Block as b:
         print(f"Order blocked by order gate: {b}", file=sys.stderr)
         return 2
