@@ -1,7 +1,7 @@
 """PreToolUse hook for Write|Edit|MultiEdit|NotebookEdit|Bash.
 
 Blocks (exit 2):
-  1. file edits to the order-safety state: data/approved.json, data/settings.json,
+  1. file edits to the order-safety state: data/approved.json, data/brokers.json, data/settings.json,
      data/proposals.json, data/owner_prompt_used.json and anything under data/owner_prompts/
   2. Bash commands that write those paths (redirects, tee, sed -i, mv, cp, rm, python, ...)
   3. Bash commands that contain inline python importing the engine (`from engine import orders`)
@@ -16,9 +16,9 @@ import re
 import sys
 from pathlib import Path
 
-PROTECTED = r"(approved\.json|approved\.lock|settings\.json|proposals\.json|owner_prompt_used\.json|owner_prompts)"
+PROTECTED = r"(brokers\.json|approved\.json|approved\.lock|settings\.json|proposals\.json|owner_prompt_used\.json|owner_prompts)"
 PROTECTED_PATH_RE = re.compile(r"(^|/)data/" + PROTECTED + r"(/|$)")
-PROTECTED_WORD_RE = re.compile(r"approved\.(json|lock)|owner_prompt|proposals\.json|data/settings\.json"
+PROTECTED_WORD_RE = re.compile(r"brokers\.json|approved\.(json|lock)|owner_prompt|proposals\.json|data/settings\.json"
                                r"|(^|[\s/'\"=])settings\.json", re.I)
 WRITE_OP_RE = re.compile(
     r"(>|\btee\b|\bsed\b|\bperl\b|\bmv\b|\bcp\b|\brm\b|\binstall\b|\bln\b|\btruncate\b|\bdd\b|\btouch\b"

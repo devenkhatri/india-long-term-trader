@@ -52,15 +52,30 @@ def _grab(v, out: set) -> None:
             _grab(x, out)
 
 
+def _entries(cfg) -> list:
+    """Broker entries: top-level dict values, plus the values of cfg["brokers"] (the registry shape)."""
+    out = []
+    if isinstance(cfg, dict):
+        out += [b for b in cfg.values() if isinstance(b, dict)]
+        if isinstance(cfg.get("brokers"), dict):
+            out += [b for b in cfg["brokers"].values() if isinstance(b, dict)]
+    return out
+
+
+# Defence in depth: a read_tools entry that looks like an order tool is never trusted.
+ORDER_LIKE_RE = re.compile(r"place|create|submit|modify|cancel|convert|buy|sell|exit|square|order|trade|gtt|sip|basket", re.I)
+
+
 def _listed(key: str) -> set:
     """Values under `key` at the top level or inside any broker entry of data/brokers.json (any shape)."""
     cfg = _brokers_cfg()
     out: set = set()
     if isinstance(cfg, dict):
         _grab(cfg.get(key), out)
-        for b in cfg.values():
-            if isinstance(b, dict):
-                _grab(b.get(key), out)
+        for b in _entries(cfg):
+            _grab(b.get(key), out)
+    if key == "read_tools":
+        out = {t for t in out if not ORDER_LIKE_RE.search(t)}
     return out
 
 
@@ -75,10 +90,9 @@ def broker_servers() -> set:
         out.update(str(k).lower() for k in cfg)
         for k in ("server", "servers", "mcp_server", "mcp_servers"):
             _grab(cfg.get(k), out)
-        for b in cfg.values():
-            if isinstance(b, dict):
-                for k in ("server", "servers", "mcp_server", "mcp_servers"):
-                    _grab(b.get(k), out)
+        for b in _entries(cfg):
+            for k in ("server", "servers", "mcp_server", "mcp_servers", "server_name"):
+                _grab(b.get(k), out)
     return out
 
 
