@@ -40,6 +40,8 @@ Stressed: Nifty below its 200-day average and (India VIX above 20 or more than 1
 Cautious when India VIX is above 20, Nifty is more than 10% below its high, or Nifty PE is more than 1.1 times its median.
 
 ```yaml
+screener:
+  stale_days: 30
 quality:
   roce_min: 15
   roce_years_required: 7
